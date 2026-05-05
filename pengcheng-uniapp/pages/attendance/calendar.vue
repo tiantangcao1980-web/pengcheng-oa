@@ -19,6 +19,10 @@
 				<text class="day-num" v-if="day.date">{{ day.date }}</text>
 				<view class="day-dot" v-if="day.status" :class="'dot-' + day.status"></view>
 				<text class="day-label" v-if="day.statusLabel">{{ day.statusLabel }}</text>
+				<view class="day-photo-badge" v-if="day.photoUrl"
+					@tap.stop="previewPhoto(day.photoUrl)">
+					<u-icon name="camera" color="#FFF" size="10"></u-icon>
+				</view>
 			</view>
 		</view>
 
@@ -45,6 +49,7 @@
 
 <script>
 	import { getAttendanceMonthly, getAttendanceRecords } from '../../utils/api.js'
+	import { joinBaseUrl } from '../../utils/config.js'
 
 	export default {
 		data() {
@@ -79,7 +84,8 @@
 					days.push({
 						date: d, isToday,
 						status: rec.status || (isPastDate ? 'absent' : ''),
-						statusLabel: statusMap[rec.status || (isPastDate ? 'absent' : '')] || ''
+						statusLabel: statusMap[rec.status || (isPastDate ? 'absent' : '')] || '',
+						photoUrl: rec.photoUrl || ''
 					})
 				}
 				return days
@@ -124,10 +130,15 @@
 						} else if (r.clockInTime || r.clockOutTime) {
 							status = 'normal'
 						}
-						map[r.attendanceDate] = { status }
+						map[r.attendanceDate] = { status, photoUrl: r.photoUrl || '' }
 					})
 					this.records = map
 				} catch (err) { console.error(err) }
+			},
+			previewPhoto(photoUrl) {
+				if (!photoUrl) return
+				const url = /^https?:\/\//.test(photoUrl) ? photoUrl : joinBaseUrl(photoUrl)
+				uni.previewImage({ urls: [url] })
 			}
 		}
 	}
@@ -152,11 +163,17 @@
 	}
 	.day-cell {
 		width: calc(100% / 7); display: flex; flex-direction: column; align-items: center;
-		padding: 12rpx 0; min-height: 80rpx;
+		padding: 12rpx 0; min-height: 80rpx; position: relative;
 		&.today .day-num {
 			background: #07C160; color: #FFF; border-radius: 50%;
 			width: 48rpx; height: 48rpx; line-height: 48rpx; text-align: center;
 		}
+	}
+	.day-photo-badge {
+		position: absolute; right: 8rpx; bottom: 6rpx;
+		width: 28rpx; height: 28rpx; border-radius: 50%;
+		background: rgba(7,193,96,0.85);
+		display: flex; align-items: center; justify-content: center;
 	}
 	.day-num { font-size: 26rpx; color: #333; }
 	.day-dot {

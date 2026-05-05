@@ -11,8 +11,13 @@
 					<text>{{ formatFullTime(msg.sendTime) }}</text>
 				</view>
 
-				<!-- 系统消息 -->
+				<!-- 系统消息（入群、改公告等，msgType=4） -->
 				<view class="system-msg" v-if="msg.msgType === 4">
+					<text>{{ msg.content }}</text>
+				</view>
+
+				<!-- 撤回占位（msgType=99） -->
+				<view class="recall-msg" v-else-if="msg.msgType === 99">
 					<text>{{ msg.content }}</text>
 				</view>
 
@@ -32,6 +37,12 @@
 								<text class="msg-text" v-if="msg.msgType === 1" selectable>{{ msg.content }}</text>
 								<image v-else-if="msg.msgType === 2" class="msg-image" :src="msg.content"
 									mode="widthFix" @tap="previewImage(msg.content)"></image>
+								<view v-else-if="msg.msgType === 5" class="msg-voice"
+								      :style="{ width: voiceBubbleWidth(msg) + 'rpx' }"
+								      @tap="toggleVoicePlay(msg)">
+									<u-icon :name="playingMsgId === msg.id ? 'volume-fill' : 'volume'" color="#333" size="20"></u-icon>
+									<text class="voice-duration">{{ formatVoiceDuration(msg) }}</text>
+								</view>
 							</view>
 						</view>
 					</view>
@@ -45,6 +56,12 @@
 								<text class="msg-text" v-if="msg.msgType === 1" selectable>{{ msg.content }}</text>
 								<image v-else-if="msg.msgType === 2" class="msg-image" :src="msg.content"
 									mode="widthFix" @tap="previewImage(msg.content)"></image>
+								<view v-else-if="msg.msgType === 5" class="msg-voice msg-voice-self"
+								      :style="{ width: voiceBubbleWidth(msg) + 'rpx' }"
+								      @tap="toggleVoicePlay(msg)">
+									<text class="voice-duration">{{ formatVoiceDuration(msg) }}</text>
+									<u-icon :name="playingMsgId === msg.id ? 'volume-fill' : 'volume'" color="#333" size="20"></u-icon>
+								</view>
 							</view>
 							<view class="bubble-arrow-right"></view>
 						</view>
@@ -68,8 +85,9 @@
 				</view>
 
 				<view v-if="isVoiceMode" class="voice-btn"
-					@touchstart="onVoiceStart" @touchend="onVoiceEnd" @touchcancel="onVoiceEnd">
-					<text>{{ isRecording ? '松开 结束' : '按住 说话' }}</text>
+					@touchstart="onVoiceStart" @touchmove="onVoiceMove"
+					@touchend="onVoiceEnd" @touchcancel="onVoiceCancel">
+					<text>{{ isRecording ? (willCancel ? '松开 取消' : '松开 结束') : '按住 说话' }}</text>
 				</view>
 
 				<view v-else class="input-wrap">
@@ -119,22 +137,44 @@
 				</view>
 			</view>
 		</view>
+
+		<!-- 录音浮层 -->
+		<view class="recording-mask" v-if="isRecording">
+			<view class="recording-box" :class="{ 'recording-box-cancel': willCancel }">
+				<u-icon :name="willCancel ? 'close-circle-fill' : 'mic'" color="#FFF" size="56"></u-icon>
+				<text class="recording-tip">{{ willCancel ? '松开手指 取消发送' : '松开发送 / 上滑取消' }}</text>
+			</view>
+		</view>
 	</view>
 </template>
 
 <script>
-	import { getGroupMessages, sendGroupMessage, uploadFile } from '../../utils/api.js'
+	import { getGroupMessages, sendGroupMessage, uploadFile, recallGroupMessage } from '../../utils/api.js'
 	import { getUserInfo } from '../../utils/auth.js'
 	import wsClient from '../../utils/websocket.js'
+	import recorder from '../../utils/recorder.js'
+	import {
+		MSG_TYPE,
+		CHAT_EMOJIS,
+		VOICE_CANCEL_THRESHOLD,
+		parseVoiceContent,
+		voiceBubbleWidth,
+		formatVoiceDuration,
+		formatChatTime,
+		needTimeDivider,
+		getFirstChar,
+		getAvatarColor,
+		showVoiceStartError,
+		createChatBaseState
+	} from '../../utils/chat-helpers.js'
 
 	export default {
 		data() {
 			return {
 				groupId: 0, groupName: '', myUserId: 0, myAvatar: '', myName: '',
 				messages: [], inputText: '', scrollToId: '', page: 1, hasMore: true, loadingMore: false,
-				isVoiceMode: false, isRecording: false,
-				showEmojiPanel: false, showExtraPanel: false,
-				emojis: ['😀','😁','😂','🤣','😃','😄','😅','😆','😉','😊','😋','😎','😍','🥰','😘','😗','😙','😚','🙂','🤗','🤔','😐','😑','😶','🙄','😏','😣','😥','😮','🤐','😯','😪','😫','😴','😌','😛','😜','😝','🤤','😒','😓','😔','😕','🙃','🤑','😲','😤','😢','😭','😦','😧','😨','😩','🤯','😬','😰','😱','🥵','🥶','😳','🤪','😵','😡','😠','🤬','😷','🤒','🤕','🤢','🤮','🤧','😇','🥳','🥺','🤡','👍','👎','👌','✌️','🤞','👋','🙏','💪','❤️','💔','💯','🔥','⭐','🎉','🎊','💐']
+				emojis: CHAT_EMOJIS,
+				...createChatBaseState()
 			}
 		},
 		onLoad(options) {
@@ -147,21 +187,23 @@
 			uni.setNavigationBarTitle({ title: this.groupName })
 			this.loadMessages(); this.setupWebSocket()
 		},
-		onUnload() { this.removeWebSocketListeners() },
+		onUnload() {
+			this.removeWebSocketListeners()
+			if (this.isRecording) {
+				try { recorder.cancelRecord() } catch (e) {}
+				this.isRecording = false
+			}
+			this.stopPlayingAudio()
+		},
 		methods: {
+			// 模板里直接调用的视图工具，从 chat-helpers 转发
+			getFirstChar,
+			getAvatarColor,
+			voiceBubbleWidth,
+			formatVoiceDuration,
+			formatFullTime: formatChatTime,
 			isSelf(senderId) {
 				return String(senderId) === String(this.myUserId)
-			},
-			getFirstChar(name) {
-				if (!name) return '?'
-				return name.charAt(0).toUpperCase()
-			},
-			getAvatarColor(name) {
-				const colors = ['#25B7D3', '#F56C6C', '#E6A23C', '#67C23A', '#409EFF', '#9B59B6', '#1ABC9C', '#E74C3C', '#3498DB', '#2ECC71']
-				if (!name) return colors[0]
-				let hash = 0
-				for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash)
-				return colors[Math.abs(hash) % colors.length]
 			},
 			toggleVoice() {
 				this.isVoiceMode = !this.isVoiceMode
@@ -188,11 +230,112 @@
 				this.showExtraPanel = false
 				this.$nextTick(() => this.scrollToBottom())
 			},
-			onVoiceStart() {
-				this.isRecording = true
-				uni.showToast({ title: '语音功能开发中', icon: 'none' })
+			async onVoiceStart(e) {
+				this.willCancel = false
+				const t = e && e.touches && e.touches[0]
+				this.voiceStartY = t ? t.pageY : 0
+				try {
+					await recorder.startRecord()
+					this.isRecording = true
+				} catch (err) {
+					this.isRecording = false
+					showVoiceStartError(err)
+				}
 			},
-			onVoiceEnd() { this.isRecording = false },
+			onVoiceMove(e) {
+				if (!this.isRecording) return
+				const t = e && e.touches && e.touches[0]
+				if (!t) return
+				const dy = this.voiceStartY - t.pageY
+				this.willCancel = dy > VOICE_CANCEL_THRESHOLD
+			},
+			async onVoiceEnd() {
+				if (!this.isRecording) return
+				const cancel = this.willCancel
+				this.willCancel = false
+				if (cancel) {
+					try { recorder.cancelRecord() } catch (e) {}
+					this.isRecording = false
+					return
+				}
+				try {
+					const { tempFilePath, duration } = await recorder.stopRecord()
+					this.isRecording = false
+					if (!tempFilePath) {
+						uni.showToast({ title: '录音为空', icon: 'none' })
+						return
+					}
+					if (duration < 1) {
+						uni.showToast({ title: '说话时间太短', icon: 'none' })
+						return
+					}
+					await this.sendVoiceFile(tempFilePath, duration)
+				} catch (err) {
+					this.isRecording = false
+					uni.showToast({ title: '录音失败', icon: 'none' })
+				}
+			},
+			onVoiceCancel() {
+				if (!this.isRecording) return
+				try { recorder.cancelRecord() } catch (e) {}
+				this.isRecording = false
+				this.willCancel = false
+			},
+			async sendVoiceFile(filePath, duration) {
+				uni.showLoading({ title: '发送中...' })
+				try {
+					const r = await uploadFile(filePath)
+					const url = r.data?.url || r.data
+					if (!url) throw new Error('上传失败')
+					const dur = Math.max(1, Math.ceil(duration || 1))
+					await sendGroupMessage(this.groupId, { content: url, msgType: MSG_TYPE.VOICE, duration: dur })
+					this.messages.push({
+						id: Date.now(), groupId: this.groupId, senderId: this.myUserId,
+						senderAvatar: this.myAvatar, content: url, msgType: MSG_TYPE.VOICE, duration: dur,
+						sendTime: new Date().toISOString()
+					})
+					this.$nextTick(() => this.scrollToBottom())
+				} catch (e) {
+					uni.showToast({ title: '发送失败', icon: 'none' })
+				} finally {
+					uni.hideLoading()
+				}
+			},
+			stopPlayingAudio() {
+				if (this.playingAudioCtx) {
+					try { this.playingAudioCtx.stop() } catch (e) {}
+					try { this.playingAudioCtx.destroy() } catch (e) {}
+					this.playingAudioCtx = null
+				}
+				this.playingMsgId = 0
+			},
+			toggleVoicePlay(msg) {
+				if (!msg || msg.msgType !== MSG_TYPE.VOICE) return
+				if (this.playingMsgId === msg.id) {
+					this.stopPlayingAudio()
+					return
+				}
+				this.stopPlayingAudio()
+				const { url } = parseVoiceContent(msg)
+				if (!url) {
+					uni.showToast({ title: '语音无效', icon: 'none' })
+					return
+				}
+				const ctx = recorder.playAudio(url)
+				this.playingAudioCtx = ctx
+				this.playingMsgId = msg.id
+				const onFinish = () => {
+					if (this.playingMsgId === msg.id) {
+						this.stopPlayingAudio()
+					}
+				}
+				ctx.onEnded(onFinish)
+				ctx.onStop(onFinish)
+				ctx.onError(() => {
+					this.stopPlayingAudio()
+					uni.showToast({ title: '播放失败', icon: 'none' })
+				})
+			},
 			handleTakePhoto() {
 				uni.chooseImage({
 					count: 1, sourceType: ['camera'], sizeType: ['compressed'],
@@ -204,10 +347,10 @@
 				try {
 					const r = await uploadFile(filePath)
 					const url = r.data?.url || r.data
-					await sendGroupMessage(this.groupId, { content: url, msgType: 2 })
+					await sendGroupMessage(this.groupId, { content: url, msgType: MSG_TYPE.IMAGE })
 					this.messages.push({
 						id: Date.now(), groupId: this.groupId, senderId: this.myUserId,
-						senderAvatar: this.myAvatar, content: url, msgType: 2, sendTime: new Date().toISOString()
+						senderAvatar: this.myAvatar, content: url, msgType: MSG_TYPE.IMAGE, sendTime: new Date().toISOString()
 					})
 					this.$nextTick(() => this.scrollToBottom())
 				} catch (e) { uni.showToast({ title: '发送失败', icon: 'none' }) }
@@ -236,11 +379,11 @@
 				this.showEmojiPanel = false; this.showExtraPanel = false
 				const tmp = {
 					id: Date.now(), groupId: this.groupId, senderId: this.myUserId,
-					senderAvatar: this.myAvatar, content: c, msgType: 1, sendTime: new Date().toISOString()
+					senderAvatar: this.myAvatar, content: c, msgType: MSG_TYPE.TEXT, sendTime: new Date().toISOString()
 				}
 				this.messages.push(tmp); this.$nextTick(() => this.scrollToBottom())
 				try {
-					const res = await sendGroupMessage(this.groupId, { content: c, msgType: 1 })
+					const res = await sendGroupMessage(this.groupId, { content: c, msgType: MSG_TYPE.TEXT })
 					const i = this.messages.findIndex(m => m.id === tmp.id)
 					if (i > -1 && res.data) this.messages[i] = { ...res.data }
 				} catch (err) { uni.showToast({ title: '发送失败', icon: 'none' }) }
@@ -257,7 +400,7 @@
 				})
 			},
 			previewImage(url) {
-				uni.previewImage({ current: url, urls: this.messages.filter(m => m.msgType === 2).map(m => m.content) })
+				uni.previewImage({ current: url, urls: this.messages.filter(m => m.msgType === MSG_TYPE.IMAGE).map(m => m.content) })
 			},
 			setupWebSocket() {
 				this.groupChatHandler = (data) => {
@@ -265,32 +408,71 @@
 						this.messages.push({
 							id: Date.now(), groupId: data.groupId, senderId: data.senderId,
 							senderName: data.senderName, senderAvatar: data.senderAvatar || '', content: data.content,
-							msgType: data.msgType || 1, sendTime: new Date().toISOString()
+							msgType: data.msgType || MSG_TYPE.TEXT, sendTime: new Date().toISOString()
 						})
 						this.$nextTick(() => this.scrollToBottom())
 					}
 				}
 				wsClient.on('groupChat', this.groupChatHandler)
+
+				this.groupRecallHandler = (data) => {
+					if (String(data.groupId) !== String(this.groupId)) return
+					const targetMsgId = data && (data.msgId || data.messageId)
+					if (!targetMsgId) return
+					const i = this.messages.findIndex(m => String(m.id) === String(targetMsgId))
+					if (i === -1) return
+					const cur = this.messages[i]
+					const isMine = String(data.senderId) === String(this.myUserId)
+					const senderName = cur.senderName || ''
+					this.messages.splice(i, 1, {
+						...cur,
+						msgType: MSG_TYPE.RECALLED,
+						content: isMine ? '你撤回了一条消息' : (senderName ? `${senderName} 撤回了一条消息` : '一条消息已撤回'),
+						recalled: true
+					})
+				}
+				wsClient.on('groupRecall', this.groupRecallHandler)
 			},
-			removeWebSocketListeners() { if (this.groupChatHandler) wsClient.off('groupChat', this.groupChatHandler) },
+			removeWebSocketListeners() {
+				if (this.groupChatHandler) wsClient.off('groupChat', this.groupChatHandler)
+				if (this.groupRecallHandler) wsClient.off('groupRecall', this.groupRecallHandler)
+			},
 			scrollToBottom() { this.scrollToId = ''; this.$nextTick(() => { this.scrollToId = 'msg-bottom' }) },
 			showTimeDivider(i) {
-				return i === 0 || new Date(this.messages[i].sendTime).getTime() - new Date(this.messages[i - 1].sendTime).getTime() > 300000
-			},
-			formatFullTime(t) {
-				if (!t) return ''
-				const d = new Date(t), n = new Date()
-				const h = String(d.getHours()).padStart(2, '0'), m = String(d.getMinutes()).padStart(2, '0')
-				if (d.toDateString() === n.toDateString()) return `${h}:${m}`
-				const y = new Date(n); y.setDate(y.getDate() - 1)
-				if (d.toDateString() === y.toDateString()) return `昨天 ${h}:${m}`
-				return `${d.getMonth() + 1}月${d.getDate()}日 ${h}:${m}`
+				return needTimeDivider(this.messages, i)
 			},
 			handleMsgLongPress(msg) {
+				if (msg.msgType === MSG_TYPE.RECALLED || msg.msgType === MSG_TYPE.SYSTEM || msg.recalled) return
+				const self = this.isSelf(msg.senderId)
+				const itemList = self ? ['复制', '撤回'] : ['复制']
 				uni.showActionSheet({
-					itemList: ['复制'],
-					success: (r) => { if (r.tapIndex === 0) uni.setClipboardData({ data: msg.content }) }
+					itemList,
+					success: (r) => {
+						if (r.tapIndex === 0) {
+							uni.setClipboardData({ data: String(msg.content || '') })
+						} else if (r.tapIndex === 1 && self) {
+							this.handleRecall(msg)
+						}
+					}
 				})
+			},
+			async handleRecall(msg) {
+				if (!msg || !msg.id) return
+				try {
+					await recallGroupMessage(this.groupId, msg.id)
+					const i = this.messages.findIndex(m => String(m.id) === String(msg.id))
+					if (i > -1) {
+						this.messages.splice(i, 1, {
+							...this.messages[i],
+							msgType: MSG_TYPE.RECALLED,
+							content: '你撤回了一条消息',
+							recalled: true
+						})
+					}
+				} catch (e) {
+					const tip = (e && (e.msg || e.message)) || '撤回失败，可能已超过 2 分钟'
+					uni.showToast({ title: tip, icon: 'none' })
+				}
 			}
 		}
 	}
@@ -342,6 +524,16 @@
 			background: #DADADA;
 			padding: 6rpx 16rpx;
 			border-radius: 6rpx;
+		}
+	}
+
+	.recall-msg {
+		text-align: center;
+		padding: 12rpx 0;
+
+		text {
+			font-size: 22rpx;
+			color: #999;
 		}
 	}
 
@@ -454,6 +646,62 @@
 		min-width: 140rpx;
 		border-radius: 8rpx;
 		display: block;
+	}
+
+	/* ===== 语音气泡 ===== */
+	.msg-voice {
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+		min-width: 80rpx;
+		max-width: 400rpx;
+
+		.voice-duration {
+			font-size: 26rpx;
+			color: #555;
+		}
+	}
+
+	.msg-voice-self {
+		flex-direction: row-reverse;
+		justify-content: flex-start;
+	}
+
+	/* ===== 录音浮层 ===== */
+	.recording-mask {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		background: rgba(0, 0, 0, 0.45);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		z-index: 999;
+	}
+
+	.recording-box {
+		width: 320rpx;
+		height: 320rpx;
+		border-radius: 24rpx;
+		background: rgba(0, 0, 0, 0.7);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		padding: 24rpx;
+
+		&.recording-box-cancel {
+			background: rgba(229, 57, 53, 0.85);
+		}
+
+		.recording-tip {
+			margin-top: 28rpx;
+			font-size: 26rpx;
+			color: #FFF;
+			text-align: center;
+		}
 	}
 
 	/* 底部输入栏 */

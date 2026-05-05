@@ -91,7 +91,7 @@
 				this.loadData()
 			},
 			getTypeName(type) {
-				const map = { leave: '请假', compensate: '调休', expense: '报销', advance: '垫佣', prepay: '预付佣', commission: '佣金审核' }
+				const map = { leave: '请假', compensate: '调休', expense: '报销', advance: '垫佣', prepay: '预付佣', commission: '佣金审核', dispatch: '派车' }
 				return map[type] || type
 			},
 			formatDateTime(value) {
@@ -99,11 +99,11 @@
 				return String(value).replace('T', ' ').slice(0, 16)
 			},
 			getTypeColor(type) {
-				const map = { leave: '#1890FF', compensate: '#13C2C2', expense: '#FA8C16', advance: '#722ED1', prepay: '#EB2F96', commission: '#F5222D' }
+				const map = { leave: '#1890FF', compensate: '#13C2C2', expense: '#FA8C16', advance: '#722ED1', prepay: '#EB2F96', commission: '#F5222D', dispatch: '#13C2C2' }
 				return map[type] || '#999'
 			},
 			getTypeIcon(type) {
-				const map = { leave: '假', compensate: '调', expense: '报', advance: '垫', prepay: '预', commission: '佣' }
+				const map = { leave: '假', compensate: '调', expense: '报', advance: '垫', prepay: '预', commission: '佣', dispatch: '车' }
 				return map[type] || '审'
 			},
 			switchType(type) { this.activeType = type },
@@ -115,7 +115,8 @@
 					this.allList = [
 						...(data.leaveItems || []),
 						...(data.paymentItems || []),
-						...(data.commissionItems || [])
+						...(data.commissionItems || []),
+						...(data.dispatchItems || [])
 					].sort((a, b) => String(b.applyTime || '').localeCompare(String(a.applyTime || '')))
 				} catch (err) { console.error(err) }
 				finally { this.loading = false; this.refreshing = false; this.showDataUpdated = false }

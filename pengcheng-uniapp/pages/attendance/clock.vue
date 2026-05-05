@@ -22,6 +22,12 @@
 					<text class="status-time">{{ clockOutTime || '未打卡' }}</text>
 				</view>
 			</view>
+			<!-- 今日打卡照片缩略图 -->
+			<view class="today-photo-row" v-if="photoOfToday">
+				<text class="today-photo-label">今日打卡照片</text>
+				<image class="today-photo-thumb" :src="photoOfTodayUrl" mode="aspectFill"
+					@tap="previewTodayPhoto" />
+			</view>
 		</view>
 
 		<!-- 地图 -->
@@ -38,7 +44,7 @@
 		<view class="camera-section" v-if="photoPath">
 			<image class="photo-preview" :src="photoPath" mode="aspectFill" />
 			<view class="photo-actions">
-				<n-button size="small" @tap="retakePhoto">重拍</n-button>
+				<button class="retake-btn" size="mini" @tap="retakePhoto">重拍</button>
 			</view>
 		</view>
 
@@ -50,19 +56,15 @@
 			</view>
 		</view>
 	</view>
-	
-	<!-- 拍照提示弹窗 -->
-	<n-modal v-model:show="showCameraTip" preset="dialog" title="拍照打卡" :closable="false">
-		<text>是否需要拍照记录打卡？</text>
-		<template #action>
-			<n-button @click="confirmClock(false)">跳过拍照</n-button>
-			<n-button type="primary" @click="takePhotoAndClock">拍照打卡</n-button>
-		</template>
-	</n-modal>
 </template>
 
 <script>
-	import { clockAttendance, getAttendanceRecords } from '../../utils/api.js'
+	import { clockAttendance, getAttendanceRecords, uploadFile } from '../../utils/api.js'
+	import { joinBaseUrl } from '../../utils/config.js'
+	import { createOrphanPhotoTracker, extractUploadedUrl } from '../../utils/photo-orphan.js'
+
+	// 页面级孤儿照片追踪器（拍照已上传 / 业务接口未提交的 photoUrl）
+	const orphanPhoto = createOrphanPhotoTracker()
 
 	export default {
 		data() {
@@ -79,14 +81,18 @@
 				clocking: false,
 				timer: null,
 				photoPath: '',
-				showCameraTip: false,
-				pendingClockType: ''
+				pendingClockType: '',
+				photoOfToday: ''
 			}
 		},
 		computed: {
 			clockBtnText() {
 				if (this.locationError) return '定位失败'
 				return this.clockInTime ? '下班打卡' : '上班打卡'
+			},
+			photoOfTodayUrl() {
+				if (!this.photoOfToday) return ''
+				return /^https?:\/\//.test(this.photoOfToday) ? this.photoOfToday : joinBaseUrl(this.photoOfToday)
 			}
 		},
 		onLoad() {
@@ -100,6 +106,10 @@
 		},
 		onHide() {
 			this.stopTimer()
+		},
+		onUnload() {
+			// 用户离开页面（返回 / 切换 tab）时，清理已上传但未提交的孤儿照片
+			orphanPhoto.clear()
 		},
 		methods: {
 			goBack() { uni.navigateBack() },
@@ -147,28 +157,35 @@
 					if (todayRecord) {
 						this.clockInTime = (todayRecord.clockInTime || '').replace('T', ' ').slice(11, 16)
 						this.clockOutTime = (todayRecord.clockOutTime || '').replace('T', ' ').slice(11, 16)
+						this.photoOfToday = todayRecord.photoUrl || ''
 					} else {
 						this.clockInTime = ''
 						this.clockOutTime = ''
+						this.photoOfToday = ''
 					}
 				} catch (err) { console.error(err) }
 			},
 			async handleClock() {
 				if (!this.canClock || this.clocking) return
 				this.pendingClockType = this.clockInTime ? 'out' : 'in'
-				this.showCameraTip = true
-			},
-			async confirmClock(withPhoto) {
-				this.showCameraTip = false
-				if (withPhoto) {
-					this.takePhotoAndClock()
-				} else {
-					await this.submitClock(null)
-				}
+				uni.showModal({
+					title: '拍照打卡',
+					content: '是否需要拍照记录打卡？',
+					confirmText: '拍照打卡',
+					cancelText: '跳过拍照',
+					success: (res) => {
+						if (res.confirm) {
+							this.takePhotoAndClock()
+						} else if (res.cancel) {
+							this.submitClock()
+						}
+					}
+				})
 			},
 			async takePhotoAndClock() {
+				let chooseRes
 				try {
-					const res = await new Promise((resolve, reject) => {
+					chooseRes = await new Promise((resolve, reject) => {
 						uni.chooseImage({
 							count: 1,
 							sizeType: ['compressed'],
@@ -177,13 +194,41 @@
 							fail: reject
 						})
 					})
-					this.photoPath = res.tempFilePaths[0]
-					await this.submitClock(res.tempFiles[0])
 				} catch (err) {
 					uni.showToast({ title: '拍照取消', icon: 'none' })
+					return
 				}
+				// 重拍 / 上传失败保留再重试 等场景：先清掉上一张已上传但未提交的孤儿照片
+				await orphanPhoto.clear()
+				const filePath = chooseRes.tempFilePaths[0]
+				this.photoPath = filePath
+				// 两步上传：先调 /api/sys/file/upload 拿到 photoUrl，再随打卡一起提交
+				uni.showLoading({ title: '上传中...' })
+				let photoUrl = ''
+				try {
+					const uploadRes = await uploadFile(filePath)
+					photoUrl = extractUploadedUrl(uploadRes)
+					// 记录孤儿候选：上传成功但尚未随打卡接口落库
+					orphanPhoto.set(photoUrl)
+				} catch (err) {
+					uni.hideLoading()
+					uni.showModal({
+						title: '提示',
+						content: '照片上传失败，是否仍要打卡？',
+						success: (modalRes) => {
+							if (modalRes.confirm) {
+								this.submitClock()
+							}
+							// 取消则保留 photoPath，可点击「重拍」再次尝试
+							// orphanPhoto 在下一次 takePhotoAndClock 入口处会被 clear 覆盖
+						}
+					})
+					return
+				}
+				uni.hideLoading()
+				await this.submitClock(photoUrl)
 			},
-			async submitClock(photoFile) {
+			async submitClock(photoUrl) {
 				if (this.clocking) return
 				this.clocking = true
 				try {
@@ -194,41 +239,30 @@
 						longitude: this.longitude,
 						clockTime: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
 					}
-					if (photoFile) {
-						await this.uploadAndClock(formData, photoFile)
-					} else {
-						await clockAttendance(formData)
+					if (photoUrl) {
+						formData.photoUrl = photoUrl
 					}
+					await clockAttendance(formData)
 					uni.showToast({ title: '打卡成功', icon: 'success' })
 					this.photoPath = ''
+					// 已成功落库的 photoUrl 不再是孤儿，避免 onUnload / 重拍时被误删
+					orphanPhoto.consume()
 					this.loadTodayRecords()
 				} catch (err) {
 					uni.showToast({ title: err.message || '打卡失败', icon: 'none' })
+					// 失败时保留 orphanPhoto 状态：用户重拍时由 takePhotoAndClock 入口的 clear 清掉
 				} finally {
 					this.clocking = false
 				}
-			},
-			async uploadAndClock(formData, photoFile) {
-				return new Promise((resolve, reject) => {
-					uni.uploadFile({
-						url: '/api/attendance/clock',
-						filePath: photoFile.path,
-						name: 'photo',
-						formData: formData,
-						success: (res) => {
-							const data = JSON.parse(res.data)
-							if (data.code === 200) resolve(data)
-							else reject(new Error(data.message || '打卡失败'))
-						},
-						fail: (err) => reject(new Error('上传失败'))
-					})
-				})
 			},
 			retakePhoto() {
 				this.photoPath = ''
 				this.takePhotoAndClock()
 			},
-			goBack() { uni.navigateBack() },
+			previewTodayPhoto() {
+				if (!this.photoOfTodayUrl) return
+				uni.previewImage({ urls: [this.photoOfTodayUrl] })
+			}
 		}
 	}
 </script>
@@ -252,6 +286,15 @@
 	.status-label { font-size: 24rpx; color: #999; display: block; margin-bottom: 8rpx; }
 	.status-time { font-size: 32rpx; font-weight: 600; color: #1A1A1A; }
 	.status-divider { width: 1rpx; height: 60rpx; background: #E8E8E8; }
+	.today-photo-row {
+		display: flex; align-items: center; gap: 16rpx;
+		margin-top: 24rpx; padding-top: 24rpx;
+		border-top: 1rpx solid #F0F0F0;
+	}
+	.today-photo-label { font-size: 24rpx; color: #999; flex: 1; }
+	.today-photo-thumb {
+		width: 120rpx; height: 120rpx; border-radius: 16rpx; background: #F5F5F5;
+	}
 
 	.map-section { margin: 0 20rpx; border-radius: 16rpx; overflow: hidden; position: relative; }
 	.clock-map { width: 100%; height: 400rpx; }
@@ -283,4 +326,10 @@
 	.photo-actions {
 		display: flex; justify-content: flex-end; padding: 12rpx;
 	}
+	.retake-btn {
+		font-size: 24rpx; color: #07C160; background: #FFF;
+		border: 1rpx solid #07C160; border-radius: 8rpx;
+		padding: 6rpx 24rpx; line-height: 1.6;
+	}
+	.retake-btn::after { border: none; }
 </style>

@@ -59,13 +59,14 @@
 				<view class="fab-menu-item" @tap="goApply('/pages/apply/expense')">报销</view>
 				<view class="fab-menu-item" @tap="goApply('/pages/apply/advance')">垫佣</view>
 				<view class="fab-menu-item" @tap="goApply('/pages/apply/prepay')">预付佣</view>
+				<view class="fab-menu-item" @tap="goApply('/pages/apply/dispatch')">派车</view>
 			</view>
 		</view>
 	</view>
 </template>
 
 <script>
-	import { getLeaveList, getPaymentList } from '../../utils/api.js'
+	import { getLeaveList, getPaymentList, getDispatchList } from '../../utils/api.js'
 
 	export default {
 		data() {
@@ -78,7 +79,8 @@
 					{ label: '调休', value: 'compensate' },
 					{ label: '报销', value: 'expense' },
 					{ label: '垫佣', value: 'advance' },
-					{ label: '预付佣', value: 'prepay' }
+					{ label: '预付佣', value: 'prepay' },
+					{ label: '派车', value: 'dispatch' }
 				],
 				statusList: [
 					{ label: '全部', value: '' },
@@ -180,7 +182,36 @@
 					})
 				}
 
-				if (type === 'all' || type === 'expense' || type === 'advance' || type === 'prepay') {
+				if (type === 'all' || type === 'dispatch') {
+						const dispatchStatusMap = { pending: 0, approved: 1, rejected: 2 }
+						const dispatchStatus = this.statusFilter ? dispatchStatusMap[this.statusFilter] : undefined
+						const dispatchRes = await getDispatchList({
+							status: dispatchStatus,
+							page: this.page,
+							pageSize: this.pageSize
+						}).catch(() => ({ data: { list: [] } }))
+						const dispatchRows = dispatchRes.data?.list || []
+						dispatchRows.forEach(r => {
+							const start = r.useTimeStart ? String(r.useTimeStart).replace('T', ' ').slice(0, 16) : ''
+							const end = r.useTimeEnd ? String(r.useTimeEnd).replace('T', ' ').slice(0, 16) : ''
+							const startLoc = r.startLocation || ''
+							const endLoc = r.endLocation || ''
+							// 后端状态 0/1/2 -> 列表显示 1/3/4 (复用样式)
+							const statusMap = { 0: 1, 1: 3, 2: 4 }
+							rows.push({
+								id: `d-${r.id}`,
+								typeName: '派车申请',
+								status: statusMap[r.status] != null ? statusMap[r.status] : 1,
+								amount: null,
+								rangeText: (startLoc || endLoc)
+									? `${startLoc} → ${endLoc}`
+									: (end ? `${start} ~ ${end}` : start),
+								createTime: r.createTime
+							})
+						})
+					}
+
+					if (type === 'all' || type === 'expense' || type === 'advance' || type === 'prepay') {
 					const paymentTypeMap = { expense: 1, advance: 2, prepay: 3 }
 					const requestType = type === 'all' ? undefined : paymentTypeMap[type]
 					const statusList = this.statusFilter === 'pending'

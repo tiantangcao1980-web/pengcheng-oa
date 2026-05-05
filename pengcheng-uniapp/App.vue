@@ -2,6 +2,9 @@
 	import { isLoggedIn } from './utils/auth.js'
 	import wsClient from './utils/websocket.js'
 	import { fetchCryptoConfig } from './utils/crypto.js'
+	import { fetchOfflineMessages } from './utils/api.js'
+
+	const OFFLINE_LAST_SEQ_KEY = 'chat_offline_last_seq'
 
 	export default {
 		onLaunch: function() {
@@ -13,6 +16,8 @@
 				this.setupGlobalListeners()
 				this.checkPendingSubmissions()
 				this.setupNetworkListeners()
+				// 启动后异步拉一次离线消息（不阻塞 ws 建连）
+				this.pullOfflineMessages()
 			} else {
 				uni.reLaunch({ url: '/pages/login/index' })
 			}
@@ -33,12 +38,12 @@
 				const updateMessageBadge = (count) => {
 					const safeCount = Math.max(0, Number(count) || 0)
 					if (safeCount <= 0) {
-						uni.removeTabBarBadge({ index: 1 }).catch(() => {})
+						uni.removeTabBarBadge({ index: 1, fail: () => {} })
 						uni.removeStorageSync('message_badge_count')
 						return
 					}
 					const text = safeCount > 99 ? '99+' : String(safeCount)
-					uni.setTabBarBadge({ index: 1, text }).catch(() => {})
+					uni.setTabBarBadge({ index: 1, text, fail: () => {} })
 					uni.setStorageSync('message_badge_count', safeCount)
 				}
 
@@ -74,6 +79,36 @@
 					}
 				}
 				uni.onNetworkStatusChange(this.networkStatusHandler)
+			},
+			async pullOfflineMessages() {
+				try {
+					const lastSeq = Number(uni.getStorageSync(OFFLINE_LAST_SEQ_KEY) || 0)
+					const res = await fetchOfflineMessages(lastSeq)
+					const list = (res && Array.isArray(res.data)) ? res.data : []
+					if (list.length === 0) return
+					// 累加未读 badge：仅自己作为接收方的非撤回消息计数
+					let addUnread = 0
+					let maxSeq = lastSeq
+					for (const m of list) {
+						if (!m) continue
+						if (m.seq != null && Number(m.seq) > maxSeq) maxSeq = Number(m.seq)
+						if (m.recalled !== 1 && m.msgType !== 99) addUnread++
+					}
+					if (addUnread > 0) {
+						const current = Number(uni.getStorageSync('message_badge_count') || 0)
+						const next = current + addUnread
+						const text = next > 99 ? '99+' : String(next)
+						uni.setTabBarBadge({ index: 1, text, fail: () => {} })
+						uni.setStorageSync('message_badge_count', next)
+					}
+					if (maxSeq > lastSeq) {
+						uni.setStorageSync(OFFLINE_LAST_SEQ_KEY, maxSeq)
+					}
+					// 转发给已注册的 ws 监听器（会话列表 / 当前打开的聊天页）
+					wsClient.replayMessages(list)
+				} catch (e) {
+					console.warn('[App] 拉取离线消息失败:', e && (e.message || e.msg))
+				}
 			},
 			checkPendingSubmissions() {
 				try {

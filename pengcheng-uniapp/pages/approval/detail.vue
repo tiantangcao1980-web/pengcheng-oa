@@ -66,8 +66,23 @@
 				const fields = []
 				if (d.type) fields.push({ label: '申请类型', value: this.getTypeName(d.type) })
 				if (d.applicantName) fields.push({ label: '申请人', value: d.applicantName })
-				if (d.amount) fields.push({ label: '金额', value: '¥' + d.amount })
-				if (d.summary) fields.push({ label: '摘要', value: d.summary })
+				if (this.approvalType === 'dispatch' || d.type === 'dispatch') {
+					if (d.useTimeStart || d.useTimeEnd) {
+						const s = d.useTimeStart ? this.formatDateTime(d.useTimeStart) : '--'
+						const e = d.useTimeEnd ? this.formatDateTime(d.useTimeEnd) : '--'
+						fields.push({ label: '用车时间', value: `${s} ~ ${e}` })
+					}
+					if (d.startLocation) fields.push({ label: '起点', value: d.startLocation })
+					if (d.endLocation) fields.push({ label: '终点', value: d.endLocation })
+					if (d.customerName) fields.push({ label: '客户', value: d.customerName })
+					if (d.customerPhone) fields.push({ label: '联系电话', value: d.customerPhone })
+					if (d.customerCount != null) fields.push({ label: '乘车人数', value: String(d.customerCount) })
+					if (d.purpose) fields.push({ label: '用车事由', value: d.purpose })
+					if (d.remark) fields.push({ label: '备注', value: d.remark })
+				} else {
+					if (d.amount) fields.push({ label: '金额', value: '¥' + d.amount })
+					if (d.summary) fields.push({ label: '摘要', value: d.summary })
+				}
 				if (d.applyTime) fields.push({ label: '提交时间', value: this.formatDateTime(d.applyTime) })
 				if (d.status != null) fields.push({ label: '状态', value: this.getStatusText(d.status) })
 				return fields
@@ -80,10 +95,15 @@
 		onShow() { this.loadDetail() },
 		methods: {
 			getTypeName(type) {
-				const map = { leave: '请假', compensate: '调休', expense: '报销', advance: '垫佣', prepay: '预付佣', commission: '佣金审核' }
+				const map = { leave: '请假', compensate: '调休', expense: '报销', advance: '垫佣', prepay: '预付佣', commission: '佣金审核', dispatch: '派车' }
 				return map[type] || type
 			},
 			getStatusText(status) {
+				// dispatch 状态使用 0/1/2 三态（与 leave/payment 不同）
+				if (this.approvalType === 'dispatch' || this.detail?.type === 'dispatch') {
+					const dmap = { 0: '待审批', 1: '已通过', 2: '已驳回' }
+					return dmap[status] != null ? dmap[status] : String(status)
+				}
 				const map = { 1: '待审批', 2: '审批中', 3: '已通过', 4: '已驳回' }
 				return map[status] || String(status)
 			},
@@ -95,7 +115,10 @@
 				try {
 					const res = await getApprovalDetail(this.approvalId, this.approvalType)
 					this.detail = res.data || {}
-					this.canApprove = [1, 2].includes(this.detail.status)
+					const isDispatch = this.approvalType === 'dispatch' || this.detail?.type === 'dispatch'
+					this.canApprove = isDispatch
+						? this.detail.status === 0
+						: [1, 2].includes(this.detail.status)
 				} catch (err) { console.error(err) }
 			},
 			async handleApprove(approved) {
