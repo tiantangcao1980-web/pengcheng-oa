@@ -1,0 +1,34 @@
+-- ----------------------------
+-- 回滚 V12：从 sign_in_record 移除 photo_url 列
+--
+-- 适用场景：移动端「扫码签到拍照」上线后出现严重问题，
+--           需要回滚后端 jar 到不含该字段的版本，并撤销本次 schema 变更。
+--
+-- ⚠️ 警告：
+--   1. 此操作会丢失 sign_in_record.photo_url 列上已落库的所有 URL，
+--      但不会删除对象存储（COS / 文件服务器）中的图片文件本身。
+--   2. 旧版本后端 jar（V12 之前）若仍以 SELECT * 方式读取本表，本次回滚不会
+--      报错；旧 jar 中不存在 INSERT/UPDATE 显式列出 photo_url 字段
+--      （因为旧 jar 早于该列存在），故插入/更新不会失败 —— 此风险不存在。
+--   3. 当前版本（V12 之后）后端 jar 中 AppAttendanceController.sign 透传
+--      photoUrl 至 SignInDTO，AttendanceServiceImpl.signIn 在 photoUrl 非空
+--      时调用 setPhotoUrl(...)，MyBatis-Plus insert 会显式列出 photo_url 列。
+--      ⚠️ 因此回滚顺序必须是：先回滚后端 jar → 再执行此脚本。
+--      如果先执行此脚本而后端 jar 尚未回滚，新带照片的签到请求会报
+--      "Unknown column 'photo_url' in 'field list'"。
+--   4. 前端 pages/attendance/sign.vue 在「弹窗询问拍照」并选择拍照时会调用
+--      uploadFile + signAttendance({ ..., photoUrl })。回滚后端 jar 后，
+--      photoUrl 字段会被 Jackson 在反序列化时忽略（DTO 不含该字段），
+--      签到本身不受影响，只是不再持久化照片。
+--
+-- 执行前必做：
+--   1. mysqldump 备份 sign_in_record 表
+--      mysqldump -u<user> -p <db_name> sign_in_record > sign_in_record_backup_$(date +%Y%m%d_%H%M%S).sql
+--   2. 确认后端服务已停止或已切换回不含 photo_url 字段的旧 jar
+--
+-- 验证回滚成功：
+--   DESC `sign_in_record`;
+--   预期：返回结果中不再包含 photo_url 列
+-- ----------------------------
+
+ALTER TABLE `sign_in_record` DROP COLUMN `photo_url`;

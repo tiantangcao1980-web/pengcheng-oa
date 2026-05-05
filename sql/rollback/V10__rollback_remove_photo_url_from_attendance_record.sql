@@ -1,0 +1,29 @@
+-- ----------------------------
+-- 回滚 V10：从 attendance_record 移除 photo_url 列
+--
+-- 适用场景：V1.0 移动端「拍照打卡」上线后出现严重问题，
+--           需要回滚后端 jar 到 V1.0 之前的版本，并撤销本次 schema 变更。
+--
+-- ⚠️ 警告：
+--   1. 此操作会丢失 attendance_record.photo_url 列上已落库的所有 URL，
+--      但不会删除对象存储（COS / 文件服务器）中的图片文件本身。
+--   2. 旧版本后端 jar（V1.0 之前）若仍以 SELECT * 方式读取本表，本次回滚不会
+--      报错；若旧 jar 中存在 INSERT/UPDATE 显式列出 photo_url 字段（不应该有，
+--      因为旧 jar 早于该列存在），则插入/更新会失败 —— 此风险不存在。
+--   3. 当前版本（V1.0）后端 jar 中 AppAttendanceController 的 ClockDTO 包含
+--      photoUrl 字段，MyBatis 在写入时会显式列出 photo_url 列。
+--      ⚠️ 因此回滚顺序必须是：先回滚后端 jar → 再执行此脚本。
+--      如果先执行此脚本而后端 jar 尚未回滚，新打卡请求会报
+--      "Unknown column 'photo_url' in 'field list'"。
+--
+-- 执行前必做：
+--   1. mysqldump 备份 attendance_record 表
+--      mysqldump -u<user> -p <db_name> attendance_record > attendance_record_backup_$(date +%Y%m%d_%H%M%S).sql
+--   2. 确认后端服务已停止或已切换回不含 photo_url 字段的旧 jar
+--
+-- 验证回滚成功：
+--   DESC `attendance_record`;
+--   预期：返回结果中不再包含 photo_url 列
+-- ----------------------------
+
+ALTER TABLE `attendance_record` DROP COLUMN `photo_url`;
