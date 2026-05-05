@@ -48,7 +48,12 @@ public class ChatGroup {
      * 状态：0-解散 1-正常
      */
     private Integer status;
-    
+
+    /**
+     * 会话优先级 0=普通 1=关注 2=特别关注
+     */
+    private Integer priorityLevel;
+
     /**
      * 创建时间
      */

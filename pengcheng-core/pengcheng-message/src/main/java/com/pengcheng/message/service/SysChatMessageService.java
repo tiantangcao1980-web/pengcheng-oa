@@ -27,6 +27,11 @@ public interface SysChatMessageService {
     void clearHistory(Long userId, Long targetId);
 
     /**
+     * 根据 ID 获取消息（撤回时用于查接收方）
+     */
+    SysChatMessage getById(Long messageId);
+
+    /**
      * 撤回消息（2 分钟内可撤回）
      */
     boolean recallMessage(Long messageId, Long userId);

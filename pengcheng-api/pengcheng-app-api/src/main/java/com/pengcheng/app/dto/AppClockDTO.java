@@ -27,4 +27,7 @@ public class AppClockDTO {
 
     /** 打卡时间 */
     private LocalDateTime clockTime;
+
+    /** 打卡照片URL（可选，由 /api/sys/file/upload 返回） */
+    private String photoUrl;
 }

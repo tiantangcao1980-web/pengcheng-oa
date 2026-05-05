@@ -160,7 +160,7 @@ public class ChatGroupController {
     public Result<ChatGroupMessage> sendMessage(@PathVariable Long groupId,
                                                  @RequestBody SendMessageRequest request) {
         Long userId = StpUtil.getLoginIdAsLong();
-        ChatGroupMessage message = groupService.sendMessage(groupId, userId, request.getContent(), request.getMsgType());
+        ChatGroupMessage message = groupService.sendMessage(groupId, userId, request.getContent(), request.getMsgType(), request.getDuration());
 
         // 通过WebSocket推送给所有群成员
         List<Long> memberIds = groupService.getMemberIds(groupId);
@@ -179,6 +179,27 @@ public class ChatGroupController {
         }
 
         return Result.ok(message);
+    }
+
+    /**
+     * 撤回群消息（2 分钟内本人可撤回；群主/管理员不受时间限制）
+     */
+    @PostMapping("/{groupId}/recall/{msgId}")
+    public Result<Void> recallMessage(@PathVariable Long groupId, @PathVariable Long msgId) {
+        Long userId = StpUtil.getLoginIdAsLong();
+        boolean success = groupService.recallMessage(groupId, msgId, userId);
+        if (!success) {
+            return Result.fail("撤回失败，消息不存在、超过 2 分钟或无权限");
+        }
+        // 推送给所有群成员
+        List<Long> memberIds = groupService.getMemberIds(groupId);
+        String payload = "{\"type\":\"groupRecall\",\"groupId\":" + groupId
+                + ",\"msgId\":" + msgId
+                + ",\"senderId\":" + userId + "}";
+        for (Long memberId : memberIds) {
+            webSocketHandler.sendToUser(memberId, payload);
+        }
+        return Result.ok();
     }
 
     /**
@@ -210,5 +231,7 @@ public class ChatGroupController {
     public static class SendMessageRequest {
         private String content;
         private Integer msgType;
+        /** 语音消息时长（秒），仅 msgType=5 语音消息使用 */
+        private Integer duration;
     }
 }

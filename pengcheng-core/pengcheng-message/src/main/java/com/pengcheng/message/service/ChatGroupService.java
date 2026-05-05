@@ -73,9 +73,16 @@ public interface ChatGroupService {
     void transferOwner(Long groupId, Long newOwnerId, Long operatorId);
     
     /**
-     * 发送群消息
+     * 发送群消息（兼容旧签名，duration 默认 null）
      */
     ChatGroupMessage sendMessage(Long groupId, Long senderId, String content, Integer msgType);
+
+    /**
+     * 发送群消息（支持语音 duration）
+     *
+     * @param duration 语音时长（秒），仅 msgType=5 语音消息使用，其它为 null
+     */
+    ChatGroupMessage sendMessage(Long groupId, Long senderId, String content, Integer msgType, Integer duration);
     
     /**
      * 获取群消息历史
@@ -91,4 +98,11 @@ public interface ChatGroupService {
      * 获取群内所有成员ID
      */
     List<Long> getMemberIds(Long groupId);
+
+    /**
+     * 撤回群消息：仅发送者本人或群主/管理员可撤回，且 2 分钟内
+     *
+     * @return true 表示撤回成功
+     */
+    boolean recallMessage(Long groupId, Long messageId, Long operatorId);
 }

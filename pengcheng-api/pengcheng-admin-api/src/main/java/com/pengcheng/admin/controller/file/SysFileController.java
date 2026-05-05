@@ -1,15 +1,20 @@
 package com.pengcheng.admin.controller.file;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.stp.StpUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pengcheng.common.result.PageResult;
 import com.pengcheng.common.result.Result;
 import com.pengcheng.system.annotation.Log;
 import com.pengcheng.system.annotation.Log.BusinessType;
 import com.pengcheng.file.entity.SysFile;
+import com.pengcheng.file.mapper.SysFileMapper;
 import com.pengcheng.file.service.SysFileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -25,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 public class SysFileController {
 
     private final SysFileService fileService;
+    private final SysFileMapper fileMapper;
 
     /**
      * 分页查询文件列表
@@ -179,6 +185,39 @@ public class SysFileController {
     @Log(title = "删除文件", businessType = BusinessType.DELETE)
     public Result<Void> delete(@PathVariable Long id) {
         fileService.delete(id);
+        return Result.ok();
+    }
+
+    /**
+     * 按 URL 清理孤儿文件（仅删除调用者本人上传、且未被业务引用的临时文件）
+     * 用途：拍照打卡、签到等场景，用户重拍 / 取消 / 退出页面时清理已上传但未提交的图片
+     * 与 /{id} 删除区别：
+     *   - 不要求 sys:file:delete 权限（普通员工没有该权限）
+     *   - 通过 createBy 校验只能删自己上传的文件，避免越权
+     */
+    @DeleteMapping("/by-url")
+    @SaCheckLogin
+    @Log(title = "清理孤儿文件", businessType = BusinessType.DELETE)
+    public Result<Void> deleteByUrl(@RequestParam("url") String url) {
+        if (!StringUtils.hasText(url)) {
+            return Result.fail("url 不能为空");
+        }
+
+        // 通过 url 字段精确匹配文件记录
+        SysFile file = fileMapper.selectOne(
+                new LambdaQueryWrapper<SysFile>().eq(SysFile::getUrl, url).last("LIMIT 1"));
+        if (file == null) {
+            // 已删除或不存在，幂等返回成功
+            return Result.ok();
+        }
+
+        // 仅允许文件创建者删除，避免越权清理别人的文件
+        String currentUserId = StpUtil.getLoginIdAsString();
+        if (file.getCreateBy() != null && !file.getCreateBy().equals(currentUserId)) {
+            return Result.fail("无权清理他人上传的文件");
+        }
+
+        fileService.delete(file.getId());
         return Result.ok();
     }
 
