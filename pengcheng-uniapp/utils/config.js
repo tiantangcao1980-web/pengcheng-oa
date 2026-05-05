@@ -4,7 +4,9 @@
  */
 
 const API_BASE_URL_KEY = 'api_base_url'
-const DEFAULT_API_BASE_URL = 'http://localhost:8080'
+// 生产域名：MasterLife V1.1 微信小程序体验版/正式版默认指向 jiashunpingtai.com
+// 开发环境如需切回本机，运行时通过 setApiBaseUrl(value) 覆盖（写入 storage，下次启动仍生效）
+const DEFAULT_API_BASE_URL = 'https://www.jiashunpingtai.com'
 
 const normalizeBaseUrl = (value) => {
   if (!value || typeof value !== 'string') return ''
