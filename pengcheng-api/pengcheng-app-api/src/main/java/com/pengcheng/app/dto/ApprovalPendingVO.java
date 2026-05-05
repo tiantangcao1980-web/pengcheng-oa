@@ -27,6 +27,9 @@ public class ApprovalPendingVO {
     /** 佣金审核项 */
     private List<ApprovalItem> commissionItems;
 
+    /** 派车申请审批项（V1.1） */
+    private List<ApprovalItem> dispatchItems;
+
     /** 待审批总数 */
     private Integer totalCount;
 
@@ -37,7 +40,7 @@ public class ApprovalPendingVO {
     public static class ApprovalItem {
         /** 业务ID */
         private Long id;
-        /** 审批类型：leave/compensate/expense/advance/prepay/commission */
+        /** 审批类型：leave/compensate/expense/advance/prepay/commission/dispatch */
         private String type;
         /** 申请人姓名 */
         private String applicantName;
