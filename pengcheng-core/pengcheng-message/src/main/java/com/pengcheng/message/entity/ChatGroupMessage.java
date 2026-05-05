@@ -26,9 +26,19 @@ public class ChatGroupMessage {
     private String content;
     
     /**
-     * 消息类型：1-文本 2-图片 3-文件 4-系统消息
+     * 消息类型：1-文本 2-图片 3-文件 4-系统消息 5-语音
      */
     private Integer msgType;
+
+    /**
+     * 语音消息时长（秒），仅 msgType=5 语音消息使用，其它消息为空
+     */
+    private Integer duration;
+
+    /**
+     * 优先级 0=普通 1=重要 2=紧急
+     */
+    private Integer priority;
 
     private Integer recalled;
 

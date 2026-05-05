@@ -1,11 +1,15 @@
 <template>
 	<view class="page">
 		<scroll-view scroll-y class="content">
-			<view class="group-header card">
+			<view class="group-header card" @tap="handleEditGroupName">
 				<image class="group-avatar" :src="group.avatar || '/static/default-avatar.png'" mode="aspectFill"></image>
 				<view class="group-info">
-					<text class="group-name">{{ group.name }}</text>
+					<view class="group-name-row">
+						<text class="group-name">{{ group.name || '群聊' }}</text>
+						<u-icon v-if="isOwnerOrAdmin" name="edit-pen" color="#999" size="28" style="margin-left: 12rpx;"></u-icon>
+					</view>
 					<text class="group-member-count">{{ members.length }} 人</text>
+					<text v-if="group.createTime" class="group-create-time">创建于 {{ formatCreateTime(group.createTime) }}</text>
 				</view>
 			</view>
 
@@ -65,7 +69,8 @@
 		updateGroup,
 		addGroupMembers,
 		removeGroupMember,
-		setGroupAdmin
+		setGroupAdmin,
+		transferGroupOwner
 	} from '../../utils/api.js'
 	import { getUserInfo } from '../../utils/auth.js'
 
@@ -92,53 +97,110 @@
 					if (member.userId === this.myUserId) return
 					const isOwner = this.isOwner
 					const isOwnerOrAdmin = this.isOwnerOrAdmin
+					const memberName = member.userNickname || member.nickname || '该成员'
 					const itemList = ['发送消息']
+					const actionMap = { 0: 'message' }
+					let cursor = 1
 					if (isOwner && member.role !== 2) {
 						itemList.push(member.role === 1 ? '取消管理员' : '设为管理员')
+						actionMap[cursor++] = 'toggleAdmin'
+						itemList.push('转让群主给 TA')
+						actionMap[cursor++] = 'transferOwner'
 						itemList.push('移出群聊')
+						actionMap[cursor++] = 'remove'
 					} else if (isOwnerOrAdmin && member.role !== 2) {
 						itemList.push('移出群聊')
+						actionMap[cursor++] = 'remove'
 					}
 
 					uni.showActionSheet({
 						itemList,
-						success: async (res) => {
-							if (res.tapIndex === 0) {
-								uni.navigateTo({ url: `/pages/chat/index?targetId=${member.userId}&name=${encodeURIComponent(member.userNickname || member.nickname)}&avatar=${encodeURIComponent(member.avatar || '')}` })
-								return
-							}
-
-							if (isOwner && member.role !== 2 && res.tapIndex === 1) {
-								try {
-									await setGroupAdmin(this.groupId, member.userId, member.role !== 1)
-									uni.showToast({ title: member.role === 1 ? '已取消管理员' : '已设为管理员', icon: 'success' })
-									await this.loadGroupInfo()
-								} catch (e) {
-									uni.showToast({ title: '操作失败', icon: 'none' })
-								}
-								return
-							}
-
-							const removeTapIndex = isOwner && member.role !== 2 ? 2 : 1
-							if (res.tapIndex === removeTapIndex) {
-								uni.showModal({
-									title: '移出群聊',
-									content: `确定将 ${member.userNickname || member.nickname || '该成员'} 移出群聊吗？`,
-									confirmColor: '#FA5151',
-									success: async (confirmRes) => {
-										if (!confirmRes.confirm) return
-										try {
-											await removeGroupMember(this.groupId, member.userId)
-											uni.showToast({ title: '已移除', icon: 'success' })
-											await this.loadGroupInfo()
-										} catch (e) {
-											uni.showToast({ title: '移除失败', icon: 'none' })
-										}
-									}
-								})
+						success: (res) => {
+							const action = actionMap[res.tapIndex]
+							if (action === 'message') {
+								uni.navigateTo({ url: `/pages/chat/index?targetId=${member.userId}&name=${encodeURIComponent(memberName)}&avatar=${encodeURIComponent(member.avatar || '')}` })
+							} else if (action === 'toggleAdmin') {
+								this.handleToggleAdmin(member)
+							} else if (action === 'transferOwner') {
+								this.handleTransferOwner(member, memberName)
+							} else if (action === 'remove') {
+								this.handleRemoveMember(member, memberName)
 							}
 						}
 					})
+				},
+				async handleToggleAdmin(member) {
+					try {
+						await setGroupAdmin(this.groupId, member.userId, member.role !== 1)
+						uni.showToast({ title: member.role === 1 ? '已取消管理员' : '已设为管理员', icon: 'success' })
+						await this.loadGroupInfo()
+					} catch (e) {
+						uni.showToast({ title: e?.msg || '操作失败', icon: 'none' })
+					}
+				},
+				handleRemoveMember(member, memberName) {
+					uni.showModal({
+						title: '移出群聊',
+						content: `确定要将「${memberName}」移出群聊吗？`,
+						confirmColor: '#FA5151',
+						success: async (confirmRes) => {
+							if (!confirmRes.confirm) return
+							try {
+								await removeGroupMember(this.groupId, member.userId)
+								uni.showToast({ title: '移出成功', icon: 'success' })
+								await this.loadGroupInfo()
+							} catch (e) {
+								uni.showToast({ title: e?.msg || '移出失败', icon: 'none' })
+							}
+						}
+					})
+				},
+				handleTransferOwner(member, memberName) {
+					uni.showModal({
+						title: '转让群主',
+						content: `转让后你将成为普通成员，无法再修改群信息，确定转让给「${memberName}」吗？`,
+						confirmColor: '#FA5151',
+						success: async (confirmRes) => {
+							if (!confirmRes.confirm) return
+							try {
+								await transferGroupOwner(this.groupId, member.userId)
+								uni.showToast({ title: '转让成功', icon: 'success' })
+								await this.loadGroupInfo()
+							} catch (e) {
+								uni.showToast({ title: e?.msg || '转让失败', icon: 'none' })
+							}
+						}
+					})
+				},
+				handleEditGroupName() {
+					if (!this.isOwnerOrAdmin) return
+					uni.showModal({
+						title: '修改群名',
+						editable: true,
+						placeholderText: '请输入新的群名',
+						content: this.group.name || '',
+						success: async (res) => {
+							if (!res.confirm) return
+							const newName = (res.content || '').trim()
+							if (!newName) {
+								uni.showToast({ title: '群名不能为空', icon: 'none' })
+								return
+							}
+							if (newName === this.group.name) return
+							try {
+								await updateGroup({ id: this.groupId, name: newName })
+								this.group.name = newName
+								uni.showToast({ title: '群名已更新', icon: 'success' })
+							} catch (err) {
+								uni.showToast({ title: err?.msg || '更新失败', icon: 'none' })
+							}
+						}
+					})
+				},
+				formatCreateTime(time) {
+					if (!time) return ''
+					const str = String(time).replace('T', ' ')
+					return str.length >= 10 ? str.slice(0, 10) : str
 				},
 				handleAddMember() {
 					const excluded = this.members.map(item => item.userId).filter(Boolean).join(',')
@@ -172,12 +234,30 @@
 			handleClearHistory() { uni.showModal({ title: '提示', content: '确定要清空聊天记录吗？', success: (res) => { if (res.confirm) uni.showToast({ title: '已清空', icon: 'success' }) } }) },
 			handleQuitGroup() {
 				uni.showModal({ title: '退出群聊', content: '确定要退出该群聊吗？', confirmColor: '#FA5151',
-					success: async (res) => { if (res.confirm) { try { await quitGroup(this.groupId); uni.showToast({ title: '已退出群聊', icon: 'success' }); setTimeout(() => uni.navigateBack({ delta: 2 }), 500) } catch (err) {} } }
+					success: async (res) => {
+						if (!res.confirm) return
+						try {
+							await quitGroup(this.groupId)
+							uni.showToast({ title: '已退出群聊', icon: 'success' })
+							setTimeout(() => uni.navigateBack({ delta: 2 }), 500)
+						} catch (err) {
+							uni.showToast({ title: err?.msg || '退出失败', icon: 'none' })
+						}
+					}
 				})
 			},
 			handleDissolveGroup() {
-				uni.showModal({ title: '解散群聊', content: '确定要解散该群聊吗？此操作不可撤销。', confirmColor: '#FA5151',
-					success: async (res) => { if (res.confirm) { try { await dissolveGroup(this.groupId); uni.showToast({ title: '群聊已解散', icon: 'success' }); setTimeout(() => uni.navigateBack({ delta: 2 }), 500) } catch (err) {} } }
+				uni.showModal({ title: '解散群聊', content: '解散群聊后，所有消息将不可恢复，确定解散吗？', confirmColor: '#FA5151',
+					success: async (res) => {
+						if (!res.confirm) return
+						try {
+							await dissolveGroup(this.groupId)
+							uni.showToast({ title: '群聊已解散', icon: 'success' })
+							setTimeout(() => uni.navigateBack({ delta: 2 }), 500)
+						} catch (err) {
+							uni.showToast({ title: err?.msg || '解散失败', icon: 'none' })
+						}
+					}
 				})
 			}
 		}
@@ -188,11 +268,13 @@
 	.page { min-height: 100vh; min-height: 100dvh; height: 100vh; height: 100dvh; background: #EDEDED; }
 	.content { height: 100%; }
 	.card { background: #FFF; margin: 16rpx; border-radius: 8rpx; padding: 28rpx; }
-	.group-header { display: flex; align-items: center; }
+	.group-header { display: flex; align-items: center; &:active { background: #F7F7F7; } }
 	.group-avatar { width: 100rpx; height: 100rpx; border-radius: 8rpx; margin-right: 24rpx; background: #E0E0E0; }
 	.group-info { flex: 1; }
-	.group-name { font-size: 34rpx; font-weight: 600; color: #1A1A1A; display: block; }
+	.group-name-row { display: flex; align-items: center; }
+	.group-name { font-size: 34rpx; font-weight: 600; color: #1A1A1A; }
 	.group-member-count { font-size: 26rpx; color: #999; margin-top: 8rpx; display: block; }
+	.group-create-time { font-size: 22rpx; color: #BBB; margin-top: 4rpx; display: block; }
 
 	.card-title {
 		display: flex; align-items: center; justify-content: space-between; margin-bottom: 20rpx;

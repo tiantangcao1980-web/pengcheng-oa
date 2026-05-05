@@ -1,6 +1,7 @@
 package com.pengcheng.message.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.pengcheng.message.entity.ChatGroup;
@@ -289,6 +290,12 @@ public class ChatGroupServiceImpl implements ChatGroupService {
     
     @Override
     public ChatGroupMessage sendMessage(Long groupId, Long senderId, String content, Integer msgType) {
+        // 旧签名委托给新签名，duration 默认 null（非语音消息）
+        return sendMessage(groupId, senderId, content, msgType, null);
+    }
+
+    @Override
+    public ChatGroupMessage sendMessage(Long groupId, Long senderId, String content, Integer msgType, Integer duration) {
         // 检查是否是群成员
         ChatGroupMember member = memberMapper.selectMemberInfo(groupId, senderId);
         if (member == null) {
@@ -297,9 +304,9 @@ public class ChatGroupServiceImpl implements ChatGroupService {
         if (member.getMuted() == 1) {
             throw new RuntimeException("你已被禁言");
         }
-        
+
         SysUser sender = userMapper.selectById(senderId);
-        
+
         ChatGroupMessage message = new ChatGroupMessage();
         message.setGroupId(groupId);
         message.setSenderId(senderId);
@@ -307,15 +314,16 @@ public class ChatGroupServiceImpl implements ChatGroupService {
         message.setSenderAvatar(sender.getAvatar());
         message.setContent(content);
         message.setMsgType(msgType != null ? msgType : 1);
+        message.setDuration(duration);
         message.setSendTime(LocalDateTime.now());
         messageMapper.insert(message);
-        
+
         // 更新群的更新时间
         ChatGroup group = new ChatGroup();
         group.setId(groupId);
         group.setUpdateTime(LocalDateTime.now());
         groupMapper.updateById(group);
-        
+
         return message;
     }
     
@@ -339,6 +347,60 @@ public class ChatGroupServiceImpl implements ChatGroupService {
         return memberMapper.selectMemberIds(groupId);
     }
     
+    /** 群聊撤回时间窗口（2 分钟） */
+    private static final long GROUP_RECALL_WINDOW_MS = 2 * 60 * 1000;
+
+    @Override
+    @Transactional
+    public boolean recallMessage(Long groupId, Long messageId, Long operatorId) {
+        if (groupId == null || messageId == null || operatorId == null) {
+            return false;
+        }
+        ChatGroupMessage message = messageMapper.selectById(messageId);
+        if (message == null || !groupId.equals(message.getGroupId())) {
+            return false;
+        }
+        // 系统消息不允许撤回
+        if (message.getMsgType() != null && message.getMsgType() == 4) {
+            return false;
+        }
+        // 已撤回直接返回 false
+        if (message.getRecalled() != null && message.getRecalled() == 1) {
+            return false;
+        }
+        // 权限：本人 or 群主 or 管理员
+        boolean isSender = operatorId.equals(message.getSenderId());
+        boolean isAdminOrOwner = false;
+        if (!isSender) {
+            ChatGroupMember operator = memberMapper.selectMemberInfo(groupId, operatorId);
+            if (operator == null) {
+                return false;
+            }
+            // role: 0 普通 1 管理员 2 群主
+            isAdminOrOwner = operator.getRole() != null && operator.getRole() >= 1;
+        }
+        if (!isSender && !isAdminOrOwner) {
+            return false;
+        }
+        // 仅本人撤回受 2 分钟限制；管理员/群主可不受限
+        if (isSender && !isAdminOrOwner) {
+            LocalDateTime sendTime = message.getSendTime();
+            if (sendTime == null) {
+                return false;
+            }
+            long sentMs = java.sql.Timestamp.valueOf(sendTime).getTime();
+            if (System.currentTimeMillis() - sentMs > GROUP_RECALL_WINDOW_MS) {
+                return false;
+            }
+        }
+        LambdaUpdateWrapper<ChatGroupMessage> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(ChatGroupMessage::getId, messageId)
+                .set(ChatGroupMessage::getRecalled, 1)
+                .set(ChatGroupMessage::getContent, "此消息已撤回");
+        messageMapper.update(null, wrapper);
+        return true;
+    }
+
     /**
      * 发送系统消息
      */

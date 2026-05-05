@@ -32,4 +32,6 @@ public class AttendanceRecord extends BaseEntity {
     private String clockOutLocation;
     /** 1-正常 2-早退 */
     private Integer clockOutStatus;
+    /** 打卡照片URL（移动端拍照打卡，先调 /api/sys/file/upload 拿到 URL） */
+    private String photoUrl;
 }

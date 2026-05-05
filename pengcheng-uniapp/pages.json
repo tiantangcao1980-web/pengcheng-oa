@@ -151,6 +151,12 @@
 			}
 		},
 		{
+			"path": "pages/apply/dispatch",
+			"style": {
+				"navigationBarTitleText": "派车申请"
+			}
+		},
+		{
 			"path": "pages/apply/list",
 			"style": {
 				"navigationBarTitleText": "申请记录"

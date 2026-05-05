@@ -1,6 +1,45 @@
 <template>
   <view class="chat-page">
-    <scroll-view class="message-list" scroll-y :scroll-into-view="scrollToId"
+    <!-- 顶部搜索条 -->
+    <view class="search-bar" v-if="!searchMode" @tap="enterSearchMode">
+      <u-icon name="search" color="#999" size="18"></u-icon>
+      <text class="search-bar-tip">搜索聊天记录</text>
+    </view>
+    <view class="search-bar search-bar-active" v-else>
+      <u-icon name="search" color="#999" size="18"></u-icon>
+      <input class="search-bar-input" v-model="searchKeyword" placeholder="输入关键字" confirm-type="search"
+             :focus="searchFocus" @input="onSearchInput" @confirm="runSearch" />
+      <view class="search-bar-close" @tap="exitSearchMode">
+        <text>取消</text>
+      </view>
+    </view>
+
+    <!-- 搜索结果列表（搜索模式且已搜索） -->
+    <scroll-view class="search-result-list" scroll-y v-if="searchMode">
+      <view class="search-state" v-if="searchLoading">
+        <text>搜索中...</text>
+      </view>
+      <view class="search-state" v-else-if="!searchKeyword.trim()">
+        <text>请输入关键字</text>
+      </view>
+      <view class="search-state" v-else-if="searchResults.length === 0">
+        <text>未找到「{{ searchKeyword }}」相关消息</text>
+      </view>
+      <view v-else>
+        <view class="search-item" v-for="item in searchResults" :key="'sr-' + item.id"
+              @tap="jumpToSearchResult(item)">
+          <view class="search-item-meta">
+            <text class="search-item-name">{{ resolveSearchName(item) }}</text>
+            <text class="search-item-time">{{ formatFullTime(item.sendTime) }}</text>
+          </view>
+          <view class="search-item-content">
+            <rich-text :nodes="highlightKeyword(item.content, searchKeyword)"></rich-text>
+          </view>
+        </view>
+      </view>
+    </scroll-view>
+
+    <scroll-view class="message-list" scroll-y :scroll-into-view="scrollToId" v-show="!searchMode"
                  :scroll-with-animation="true" @scrolltoupper="loadMoreHistory" @tap="hideExtra">
       <view class="loading-wrap" v-if="hasMore" @tap="loadMoreHistory">
         <text>{{ loadingMore ? '加载中...' : '查看更多消息' }}</text>
@@ -12,8 +51,13 @@
           <text>{{ formatFullTime(msg.sendTime) }}</text>
         </view>
 
+        <!-- 撤回占位（msgType=99） -->
+        <view class="recall-msg" v-if="msg.msgType === 99">
+          <text>{{ msg.content }}</text>
+        </view>
+
         <!-- 对方消息：头像在左，气泡在右 -->
-        <view class="message-row msg-row-other" v-if="!isSelf(msg.senderId)">
+        <view class="message-row msg-row-other" v-else-if="!isSelf(msg.senderId)">
           <image v-if="msg.senderAvatar || targetAvatar" class="msg-avatar"
                  :src="msg.senderAvatar || targetAvatar" mode="aspectFill"></image>
           <view v-else class="msg-avatar avatar-text"
@@ -30,6 +74,12 @@
 	                <u-icon name="attach" color="#666" size="18"></u-icon>
 	                <text class="file-name">{{ getFileName(msg.content) }}</text>
 	              </view>
+	              <view v-else-if="msg.msgType === 5" class="msg-voice"
+	                    :style="{ width: voiceBubbleWidth(msg) + 'rpx' }"
+	                    @tap="toggleVoicePlay(msg)">
+	                <u-icon :name="playingMsgId === msg.id ? 'volume-fill' : 'volume'" color="#333" size="20"></u-icon>
+	                <text class="voice-duration">{{ formatVoiceDuration(msg) }}</text>
+	              </view>
             </view>
           </view>
         </view>
@@ -45,6 +95,12 @@
 	                <u-icon name="attach" color="#666" size="18"></u-icon>
 	                <text class="file-name">{{ getFileName(msg.content) }}</text>
 	              </view>
+	              <view v-else-if="msg.msgType === 5" class="msg-voice msg-voice-self"
+	                    :style="{ width: voiceBubbleWidth(msg) + 'rpx' }"
+	                    @tap="toggleVoicePlay(msg)">
+	                <text class="voice-duration">{{ formatVoiceDuration(msg) }}</text>
+	                <u-icon :name="playingMsgId === msg.id ? 'volume-fill' : 'volume'" color="#333" size="20"></u-icon>
+	              </view>
             </view>
             <view class="bubble-arrow-right"></view>
           </view>
@@ -59,16 +115,17 @@
       <view id="msg-bottom" style="height: 20rpx;"></view>
     </scroll-view>
 
-    <!-- 微信风格底部输入栏 -->
-    <view class="input-bar safe-area-bottom">
+    <!-- 微信风格底部输入栏（搜索模式下隐藏） -->
+    <view class="input-bar safe-area-bottom" v-show="!searchMode">
       <view class="input-bar-main">
         <view class="bar-icon-btn" @tap="toggleVoice">
           <u-icon :name="isVoiceMode ? 'edit-pen' : 'mic'" color="#181818" size="28"></u-icon>
         </view>
 
         <view v-if="isVoiceMode" class="voice-btn"
-              @touchstart="onVoiceStart" @touchend="onVoiceEnd" @touchcancel="onVoiceEnd">
-          <text>{{ isRecording ? '松开 结束' : '按住 说话' }}</text>
+              @touchstart="onVoiceStart" @touchmove="onVoiceMove"
+              @touchend="onVoiceEnd" @touchcancel="onVoiceCancel">
+          <text>{{ isRecording ? (willCancel ? '松开 取消' : '松开 结束') : '按住 说话' }}</text>
         </view>
 
         <view v-else class="input-wrap">
@@ -124,22 +181,49 @@
         </view>
       </view>
     </view>
+
+    <!-- 录音浮层 -->
+    <view class="recording-mask" v-if="isRecording">
+      <view class="recording-box" :class="{ 'recording-box-cancel': willCancel }">
+        <u-icon :name="willCancel ? 'close-circle-fill' : 'mic'" color="#FFF" size="56"></u-icon>
+        <text class="recording-tip">{{ willCancel ? '松开手指 取消发送' : '松开发送 / 上滑取消' }}</text>
+      </view>
+    </view>
   </view>
 </template>
 
 <script>
-import {getChatHistory, sendMessage, markAsRead, uploadFile} from '../../utils/api.js'
+import {getChatHistory, sendMessage, markAsRead, uploadFile, recallMessage, searchChatMessages} from '../../utils/api.js'
 import {getUserInfo} from '../../utils/auth.js'
 import wsClient from '../../utils/websocket.js'
+import recorder from '../../utils/recorder.js'
+import {
+  MSG_TYPE,
+  CHAT_EMOJIS,
+  VOICE_CANCEL_THRESHOLD,
+  parseVoiceContent,
+  voiceBubbleWidth,
+  formatVoiceDuration,
+  formatChatTime,
+  needTimeDivider,
+  getFirstChar,
+  getAvatarColor,
+  getFileName,
+  highlightKeyword,
+  showVoiceStartError,
+  createChatBaseState
+} from '../../utils/chat-helpers.js'
 
 export default {
   data() {
     return {
       targetId: 0, targetName: '', targetAvatar: '', myUserId: 0, myAvatar: '', myName: '',
       messages: [], inputText: '', scrollToId: '', page: 1, hasMore: true, loadingMore: false,
-      isVoiceMode: false, isRecording: false,
-      showEmojiPanel: false, showExtraPanel: false,
-      emojis: ['😀', '😁', '😂', '🤣', '😃', '😄', '😅', '😆', '😉', '😊', '😋', '😎', '😍', '🥰', '😘', '😗', '😙', '😚', '🙂', '🤗', '🤔', '😐', '😑', '😶', '🙄', '😏', '😣', '😥', '😮', '🤐', '😯', '😪', '😫', '😴', '😌', '😛', '😜', '😝', '🤤', '😒', '😓', '😔', '😕', '🙃', '🤑', '😲', '😤', '😢', '😭', '😦', '😧', '😨', '😩', '🤯', '😬', '😰', '😱', '🥵', '🥶', '😳', '🤪', '😵', '😡', '😠', '🤬', '😷', '🤒', '🤕', '🤢', '🤮', '🤧', '😇', '🥳', '🥺', '🤡', '👍', '👎', '👌', '✌️', '🤞', '👋', '🙏', '💪', '❤️', '💔', '💯', '🔥', '⭐', '🎉', '🎊', '💐']
+      // 搜索相关
+      searchMode: false, searchFocus: false, searchKeyword: '',
+      searchResults: [], searchLoading: false, searchTimer: null, searchSeq: 0,
+      emojis: CHAT_EMOJIS,
+      ...createChatBaseState()
     }
   },
   onLoad(options) {
@@ -157,21 +241,24 @@ export default {
   },
   onUnload() {
     this.removeWebSocketListeners()
+    // 录音/播放清理
+    if (this.isRecording) {
+      try { recorder.cancelRecord() } catch (e) {}
+      this.isRecording = false
+    }
+    this.stopPlayingAudio()
   },
   methods: {
+    // 模板里直接调用的视图工具，从 chat-helpers 转发
+    getFirstChar,
+    getAvatarColor,
+    getFileName,
+    voiceBubbleWidth,
+    formatVoiceDuration,
+    formatFullTime: formatChatTime,
+    highlightKeyword,
     isSelf(senderId) {
       return String(senderId) === String(this.myUserId)
-    },
-    getFirstChar(name) {
-      if (!name) return '?'
-      return name.charAt(0).toUpperCase()
-    },
-    getAvatarColor(name) {
-      const colors = ['#25B7D3', '#F56C6C', '#E6A23C', '#67C23A', '#409EFF', '#9B59B6', '#1ABC9C', '#E74C3C', '#3498DB', '#2ECC71']
-      if (!name) return colors[0]
-      let hash = 0
-      for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash)
-      return colors[Math.abs(hash) % colors.length]
     },
     toggleVoice() {
       this.isVoiceMode = !this.isVoiceMode
@@ -200,12 +287,112 @@ export default {
       this.showExtraPanel = false
       this.$nextTick(() => this.scrollToBottom())
     },
-    onVoiceStart() {
-      this.isRecording = true
-      uni.showToast({title: '语音功能开发中', icon: 'none'})
+    async onVoiceStart(e) {
+      this.willCancel = false
+      const t = e && e.touches && e.touches[0]
+      this.voiceStartY = t ? t.pageY : 0
+      try {
+        await recorder.startRecord()
+        this.isRecording = true
+      } catch (err) {
+        this.isRecording = false
+        showVoiceStartError(err)
+      }
     },
-    onVoiceEnd() {
+    onVoiceMove(e) {
+      if (!this.isRecording) return
+      const t = e && e.touches && e.touches[0]
+      if (!t) return
+      const dy = this.voiceStartY - t.pageY
+      this.willCancel = dy > VOICE_CANCEL_THRESHOLD
+    },
+    async onVoiceEnd() {
+      if (!this.isRecording) return
+      const cancel = this.willCancel
+      this.willCancel = false
+      if (cancel) {
+        try { recorder.cancelRecord() } catch (e) {}
+        this.isRecording = false
+        return
+      }
+      try {
+        const { tempFilePath, duration } = await recorder.stopRecord()
+        this.isRecording = false
+        if (!tempFilePath) {
+          uni.showToast({title: '录音为空', icon: 'none'})
+          return
+        }
+        if (duration < 1) {
+          uni.showToast({title: '说话时间太短', icon: 'none'})
+          return
+        }
+        await this.sendVoiceFile(tempFilePath, duration)
+      } catch (err) {
+        this.isRecording = false
+        uni.showToast({title: '录音失败', icon: 'none'})
+      }
+    },
+    onVoiceCancel() {
+      if (!this.isRecording) return
+      try { recorder.cancelRecord() } catch (e) {}
       this.isRecording = false
+      this.willCancel = false
+    },
+    async sendVoiceFile(filePath, duration) {
+      uni.showLoading({title: '发送中...'})
+      try {
+        const r = await uploadFile(filePath)
+        const url = r.data?.url || r.data
+        if (!url) throw new Error('上传失败')
+        const dur = Math.max(1, Math.ceil(duration || 1))
+        await sendMessage({receiverId: this.targetId, content: url, msgType: MSG_TYPE.VOICE, duration: dur})
+        this.messages.push({
+          id: Date.now(), senderId: this.myUserId, senderAvatar: this.myAvatar,
+          receiverId: this.targetId, content: url, msgType: MSG_TYPE.VOICE, duration: dur,
+          sendTime: new Date().toISOString()
+        })
+        this.$nextTick(() => this.scrollToBottom())
+      } catch (e) {
+        uni.showToast({title: '发送失败', icon: 'none'})
+      } finally {
+        uni.hideLoading()
+      }
+    },
+    stopPlayingAudio() {
+      if (this.playingAudioCtx) {
+        try { this.playingAudioCtx.stop() } catch (e) {}
+        try { this.playingAudioCtx.destroy() } catch (e) {}
+        this.playingAudioCtx = null
+      }
+      this.playingMsgId = 0
+    },
+    toggleVoicePlay(msg) {
+      if (!msg || msg.msgType !== MSG_TYPE.VOICE) return
+      // 再次点击同一条 -> 停止
+      if (this.playingMsgId === msg.id) {
+        this.stopPlayingAudio()
+        return
+      }
+      this.stopPlayingAudio()
+      const { url } = parseVoiceContent(msg)
+      if (!url) {
+        uni.showToast({title: '语音无效', icon: 'none'})
+        return
+      }
+      const ctx = recorder.playAudio(url)
+      this.playingAudioCtx = ctx
+      this.playingMsgId = msg.id
+      const onFinish = () => {
+        if (this.playingMsgId === msg.id) {
+          this.stopPlayingAudio()
+        }
+      }
+      ctx.onEnded(onFinish)
+      ctx.onStop(onFinish)
+      ctx.onError(() => {
+        this.stopPlayingAudio()
+        uni.showToast({title: '播放失败', icon: 'none'})
+      })
     },
     handleTakePhoto() {
       uni.chooseImage({
@@ -238,10 +425,10 @@ export default {
 	      try {
 	        const r = await uploadFile(filePath)
 	        const url = r.data?.url || r.data
-	        await sendMessage({receiverId: this.targetId, content: url, msgType: 3})
+	        await sendMessage({receiverId: this.targetId, content: url, msgType: MSG_TYPE.FILE})
 	        this.messages.push({
 	          id: Date.now(), senderId: this.myUserId, senderAvatar: this.myAvatar,
-	          receiverId: this.targetId, content: url, msgType: 3, sendTime: new Date().toISOString()
+	          receiverId: this.targetId, content: url, msgType: MSG_TYPE.FILE, sendTime: new Date().toISOString()
 	        })
 	        this.$nextTick(() => this.scrollToBottom())
 	      } catch (e) {
@@ -255,10 +442,10 @@ export default {
       try {
         const r = await uploadFile(filePath)
         const url = r.data?.url || r.data
-        await sendMessage({receiverId: this.targetId, content: url, msgType: 2})
+        await sendMessage({receiverId: this.targetId, content: url, msgType: MSG_TYPE.IMAGE})
         this.messages.push({
           id: Date.now(), senderId: this.myUserId, senderAvatar: this.myAvatar,
-          receiverId: this.targetId, content: url, msgType: 2, sendTime: new Date().toISOString()
+          receiverId: this.targetId, content: url, msgType: MSG_TYPE.IMAGE, sendTime: new Date().toISOString()
         })
         this.$nextTick(() => this.scrollToBottom())
       } catch (e) {
@@ -306,12 +493,12 @@ export default {
       this.showExtraPanel = false
       const tmp = {
         id: Date.now(), senderId: this.myUserId, senderAvatar: this.myAvatar,
-        receiverId: this.targetId, content: c, msgType: 1, sendTime: new Date().toISOString()
+        receiverId: this.targetId, content: c, msgType: MSG_TYPE.TEXT, sendTime: new Date().toISOString()
       }
       this.messages.push(tmp);
       this.$nextTick(() => this.scrollToBottom())
       try {
-        const res = await sendMessage({receiverId: this.targetId, content: c, msgType: 1})
+        const res = await sendMessage({receiverId: this.targetId, content: c, msgType: MSG_TYPE.TEXT})
         const i = this.messages.findIndex(m => m.id === tmp.id)
         if (i > -1 && res.data) this.messages[i] = {...res.data}
       } catch (err) {
@@ -332,18 +519,8 @@ export default {
 	    previewImage(url) {
 	      uni.previewImage({
 	        current: url,
-	        urls: this.messages.filter(m => m.msgType === 2).map(m => m.content)
+	        urls: this.messages.filter(m => m.msgType === MSG_TYPE.IMAGE).map(m => m.content)
 	      })
-	    },
-	    getFileName(fileUrl) {
-	      if (!fileUrl) return '文件'
-	      try {
-	        const pure = String(fileUrl).split('?')[0]
-	        const name = pure.substring(pure.lastIndexOf('/') + 1)
-	        return decodeURIComponent(name || '文件')
-	      } catch (e) {
-	        return '文件'
-	      }
 	    },
 	    previewFile(msg) {
 	      const fileUrl = msg?.content
@@ -370,20 +547,49 @@ export default {
 	    },
     setupWebSocket() {
       this.chatHandler = (data) => {
-        if (String(data.senderId) === String(this.targetId)) {
-          this.messages.push({
-            id: Date.now(), senderId: data.senderId, senderName: data.senderName,
-            senderAvatar: this.targetAvatar, receiverId: this.myUserId, content: data.content,
-            msgType: data.msgType || 1, sendTime: new Date().toISOString()
-          })
-          this.$nextTick(() => this.scrollToBottom());
-          this.markRead()
+        if (String(data.senderId) !== String(this.targetId)) return
+        // 去重：如果该 msgId 已存在（可能由离线回放或重复推送先到达），跳过
+        const incomingId = data.msgId != null ? data.msgId : data.id
+        if (incomingId != null &&
+            this.messages.some(m => String(m.id) === String(incomingId))) {
+          return
         }
+        this.messages.push({
+          id: incomingId != null ? incomingId : Date.now(),
+          senderId: data.senderId,
+          senderName: data.senderName,
+          senderAvatar: data.senderAvatar || this.targetAvatar,
+          receiverId: this.myUserId,
+          content: data.content,
+          msgType: data.msgType || MSG_TYPE.TEXT,
+          duration: data.duration,
+          sendTime: data.sendTime || new Date().toISOString(),
+          seq: data.seq
+        })
+        this.$nextTick(() => this.scrollToBottom());
+        this.markRead()
       }
       wsClient.on('chat', this.chatHandler)
+
+      this.recallHandler = (data) => {
+        const targetMsgId = data && (data.msgId || data.messageId)
+        if (!targetMsgId) return
+        const i = this.messages.findIndex(m => String(m.id) === String(targetMsgId))
+        if (i === -1) return
+        const cur = this.messages[i]
+        const isMine = String(data.senderId) === String(this.myUserId)
+        this.messages.splice(i, 1, {
+          ...cur,
+          msgType: MSG_TYPE.RECALLED,
+          content: isMine ? '你撤回了一条消息' : '对方撤回了一条消息',
+          recalled: true
+        })
+      }
+      wsClient.on('recall', this.recallHandler)
     },
     removeWebSocketListeners() {
       if (this.chatHandler) wsClient.off('chat', this.chatHandler)
+      if (this.recallHandler) wsClient.off('recall', this.recallHandler)
     },
     markRead() {
       markAsRead(this.targetId).catch(() => {
@@ -396,24 +602,134 @@ export default {
       })
     },
     showTimeDivider(i) {
-      return i === 0 || new Date(this.messages[i].sendTime).getTime() - new Date(this.messages[i - 1].sendTime).getTime() > 300000
-    },
-    formatFullTime(t) {
-      if (!t) return ''
-      const d = new Date(t), n = new Date()
-      const h = String(d.getHours()).padStart(2, '0'), m = String(d.getMinutes()).padStart(2, '0')
-      if (d.toDateString() === n.toDateString()) return `${h}:${m}`
-      const y = new Date(n);
-      y.setDate(y.getDate() - 1)
-      if (d.toDateString() === y.toDateString()) return `昨天 ${h}:${m}`
-      return `${d.getMonth() + 1}月${d.getDate()}日 ${h}:${m}`
+      return needTimeDivider(this.messages, i)
     },
     handleMsgLongPress(msg) {
+      // 已撤回的消息不再弹菜单
+      if (msg.msgType === MSG_TYPE.RECALLED || msg.recalled) return
+      const self = this.isSelf(msg.senderId)
+      const itemList = self ? ['复制', '撤回'] : ['复制']
       uni.showActionSheet({
-        itemList: this.isSelf(msg.senderId) ? ['复制', '撤回'] : ['复制'],
+        itemList,
         success: (r) => {
-          if (r.tapIndex === 0) uni.setClipboardData({data: msg.content})
+          if (r.tapIndex === 0) {
+            uni.setClipboardData({data: String(msg.content || '')})
+          } else if (r.tapIndex === 1 && self) {
+            this.handleRecall(msg)
+          }
         }
+      })
+    },
+    async handleRecall(msg) {
+      if (!msg || !msg.id) return
+      try {
+        await recallMessage(msg.id)
+        const i = this.messages.findIndex(m => String(m.id) === String(msg.id))
+        if (i > -1) {
+          this.messages.splice(i, 1, {
+            ...this.messages[i],
+            msgType: MSG_TYPE.RECALLED,
+            content: '你撤回了一条消息',
+            recalled: true
+          })
+        }
+      } catch (e) {
+        const tip = (e && (e.msg || e.message)) || '撤回失败，可能已超过 2 分钟'
+        uni.showToast({title: tip, icon: 'none'})
+      }
+    },
+    /* ===== 消息搜索 ===== */
+    enterSearchMode() {
+      this.searchMode = true
+      this.searchKeyword = ''
+      this.searchResults = []
+      this.searchFocus = false
+      this.$nextTick(() => { this.searchFocus = true })
+      this.showEmojiPanel = false
+      this.showExtraPanel = false
+    },
+    exitSearchMode() {
+      this.searchMode = false
+      this.searchFocus = false
+      this.searchKeyword = ''
+      this.searchResults = []
+      this.searchLoading = false
+      if (this.searchTimer) {
+        clearTimeout(this.searchTimer)
+        this.searchTimer = null
+      }
+    },
+    onSearchInput() {
+      // 清空时立即清结果
+      if (!this.searchKeyword.trim()) {
+        this.searchResults = []
+        this.searchLoading = false
+        if (this.searchTimer) {
+          clearTimeout(this.searchTimer)
+          this.searchTimer = null
+        }
+        return
+      }
+      // 500ms 防抖
+      if (this.searchTimer) clearTimeout(this.searchTimer)
+      this.searchTimer = setTimeout(() => {
+        this.runSearch()
+      }, 500)
+    },
+    async runSearch() {
+      const kw = (this.searchKeyword || '').trim()
+      if (!kw) {
+        this.searchResults = []
+        return
+      }
+      // 后端 /search 是基于当前用户的全部消息搜索（不限 targetId），
+      // 前端再按当前会话 targetId 过滤，仅展示与该联系人的消息
+      const seq = ++this.searchSeq
+      this.searchLoading = true
+      try {
+        const res = await searchChatMessages({ keyword: kw, page: 1, pageSize: 50 })
+        if (seq !== this.searchSeq) return // 已被新输入覆盖
+        const list = (res && res.data && (res.data.list || res.data.records)) ||
+                     (res && Array.isArray(res.data) ? res.data : [])
+        this.searchResults = list.filter(item => {
+          const sid = String(item.senderId)
+          const rid = String(item.receiverId)
+          const tid = String(this.targetId)
+          const me = String(this.myUserId)
+          return (sid === tid && rid === me) || (sid === me && rid === tid)
+        })
+      } catch (e) {
+        if (seq !== this.searchSeq) return
+        this.searchResults = []
+        const tip = (e && (e.msg || e.message)) || '搜索失败'
+        uni.showToast({ title: tip, icon: 'none' })
+      } finally {
+        if (seq === this.searchSeq) {
+          this.searchLoading = false
+        }
+      }
+    },
+    resolveSearchName(item) {
+      if (!item) return ''
+      return this.isSelf(item.senderId)
+        ? (this.myName || '我')
+        : (item.senderName || this.targetName || '对方')
+    },
+    jumpToSearchResult(item) {
+      if (!item || !item.id) return
+      const targetMsgId = item.id
+      // 如果消息已在已加载列表里，直接滚动；否则提示加载更多历史
+      const exists = this.messages.some(m => String(m.id) === String(targetMsgId))
+      this.exitSearchMode()
+      this.$nextTick(() => {
+        if (!exists) {
+          uni.showToast({ title: '该消息不在当前已加载范围，请下拉加载更多', icon: 'none' })
+          return
+        }
+        this.scrollToId = ''
+        this.$nextTick(() => {
+          this.scrollToId = 'msg-' + targetMsgId
+        })
       })
     }
   }
@@ -436,6 +752,97 @@ export default {
   padding: 0 20rpx;
 }
 
+/* ===== 顶部搜索条 ===== */
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  height: 72rpx;
+  margin: 16rpx 24rpx;
+  padding: 0 20rpx;
+  background: #FFFFFF;
+  border-radius: 12rpx;
+
+  .search-bar-tip {
+    color: #999;
+    font-size: 26rpx;
+  }
+}
+
+.search-bar-active {
+  background: #FFFFFF;
+
+  .search-bar-input {
+    flex: 1;
+    height: 56rpx;
+    font-size: 28rpx;
+    color: #181818;
+  }
+
+  .search-bar-close {
+    padding: 0 8rpx;
+    font-size: 28rpx;
+    color: #07C160;
+
+    &:active {
+      opacity: 0.7;
+    }
+  }
+}
+
+.search-result-list {
+  flex: 1;
+  background: #FFFFFF;
+  margin: 0 24rpx 16rpx;
+  border-radius: 12rpx;
+  padding: 8rpx 0;
+
+  .search-state {
+    text-align: center;
+    color: #999;
+    font-size: 26rpx;
+    padding: 40rpx 20rpx;
+  }
+
+  .search-item {
+    padding: 20rpx 24rpx;
+    border-bottom: 1rpx solid #F2F2F2;
+
+    &:last-child {
+      border-bottom: 0;
+    }
+
+    &:active {
+      background: #F7F7F7;
+    }
+  }
+
+  .search-item-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8rpx;
+
+    .search-item-name {
+      font-size: 26rpx;
+      color: #07C160;
+      font-weight: 500;
+    }
+
+    .search-item-time {
+      font-size: 22rpx;
+      color: #B2B2B2;
+    }
+  }
+
+  .search-item-content {
+    font-size: 28rpx;
+    line-height: 1.4;
+    color: #333;
+    word-break: break-all;
+  }
+}
+
 .loading-wrap {
   text-align: center;
   padding: 20rpx;
@@ -454,6 +861,17 @@ export default {
     background: #DADADA;
     padding: 4rpx 16rpx;
     border-radius: 6rpx;
+  }
+}
+
+/* ===== 撤回占位 ===== */
+.recall-msg {
+  text-align: center;
+  padding: 12rpx 0;
+
+  text {
+    font-size: 22rpx;
+    color: #999;
   }
 }
 
@@ -573,6 +991,62 @@ export default {
   .file-name {
     font-size: 26rpx;
     color: #555;
+  }
+}
+
+/* ===== 语音气泡 ===== */
+.msg-voice {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 80rpx;
+  max-width: 400rpx;
+
+  .voice-duration {
+    font-size: 26rpx;
+    color: #555;
+  }
+}
+
+.msg-voice-self {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+}
+
+/* ===== 录音浮层 ===== */
+.recording-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 999;
+}
+
+.recording-box {
+  width: 320rpx;
+  height: 320rpx;
+  border-radius: 24rpx;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24rpx;
+
+  &.recording-box-cancel {
+    background: rgba(229, 57, 53, 0.85);
+  }
+
+  .recording-tip {
+    margin-top: 28rpx;
+    font-size: 26rpx;
+    color: #FFF;
+    text-align: center;
   }
 }
 

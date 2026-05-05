@@ -39,6 +39,13 @@ export const changeAppPassword = (data) => post('/api/app/auth/password', data)
 /** 退出登录 */
 export const logout = () => post('/api/auth/logout')
 
+/**
+ * 获取 WebSocket 一次性鉴权 ticket
+ * 替代以前在 ws URL 上明文携带 sa-token 长期 token，避免 token 落入 nginx access_log
+ * 返回：{ ticket: '<32 字符随机串>', expiresIn: 300 }
+ */
+export const getWsTicket = () => get('/api/auth/ws-ticket')
+
 // ==================== 私聊相关 ====================
 
 /** 发送私聊消息 */
@@ -80,6 +87,9 @@ export const getBlacklist = () => get('/api/sys/chat/blacklist')
 
 /** 检查是否拉黑 */
 export const checkBlocked = (targetId) => get(`/api/sys/chat/blocked/${targetId}`)
+
+/** 撤回私聊消息（2 分钟内可撤回） */
+export const recallMessage = (msgId) => post(`/api/sys/chat/recall/${msgId}`)
 
 // ==================== 群聊相关 ====================
 
@@ -128,10 +138,23 @@ export const getGroupMessages = (groupId, page = 1, pageSize = 50) =>
 export const transferGroupOwner = (groupId, newOwnerId) =>
   post(`/api/chat/group/${groupId}/transfer/${newOwnerId}`)
 
+/** 撤回群消息（2 分钟内本人可撤回；群主/管理员不受时间限制） */
+export const recallGroupMessage = (groupId, msgId) =>
+  post(`/api/chat/group/${groupId}/recall/${msgId}`)
+
 // ==================== 文件相关 ====================
 
 /** 上传文件 */
 export const uploadFile = (filePath) => upload('/api/sys/file/upload', filePath)
+
+/**
+ * 按 URL 清理孤儿文件（仅删除调用者本人上传、未被业务引用的临时文件）
+ * 用于拍照打卡 / 签到等场景：用户重拍 / 取消 / 退出页面时清理已上传但未提交的图片
+ * 注意：后端通过 @RequestParam 读取 url，必须以 query string 形式发送
+ * @param {string} url 上传接口返回的 photoUrl
+ */
+export const deleteUploadedFile = (url) =>
+  del(`/api/sys/file/by-url?url=${encodeURIComponent(url)}`)
 
 // ==================== 系统通知 ====================
 
@@ -140,7 +163,7 @@ export const getNoticeList = (page = 1, pageSize = 10) =>
   get('/api/sys/notice/my', { page, pageSize })
 
 /** 标记通知已读 */
-export const readNotice = (id) => post(`/api/sys/notice/read/${id}`)
+export const readNotice = (id) => post(`/api/sys/notice/${id}/read`)
 
 // ==================== 工作台 ====================
 
@@ -233,3 +256,28 @@ export const aiChat = (data) => post('/api/app/ai/chat', data)
 
 /** AI 营销文案生成 */
 export const aiCopywriting = (data) => post('/api/app/ai/copywriting', data)
+
+// ==================== 聊天补充（搜索 + 离线消息） ====================
+
+/**
+ * 私聊消息搜索（按当前用户的全部消息全文搜索，仅 keyword + page + pageSize）
+ * 后端：SysChatController#searchMessages，FULLTEXT MATCH，过滤已撤回
+ * @param {Object} params { keyword, page=1, pageSize=20 }
+ */
+export const searchChatMessages = (params) => get('/api/sys/chat/search', params)
+
+/**
+ * 拉取离线消息（自上次连接以来未送达的消息）
+ * 后端：SysChatController#getOfflineMessages，按 seq 升序，最多 200 条
+ * @param {number|string} lastSeq 上次已收到的最大 seq，0 表示从头拉
+ */
+export const fetchOfflineMessages = (lastSeq = 0) =>
+  get('/api/sys/chat/offline', { lastSeq })
+
+// ==================== 派车申请 ====================
+/** 提交派车申请 */
+export const applyDispatch = (data) => post('/api/app/dispatch/apply', data)
+/** 派车申请记录列表 */
+export const getDispatchList = (params) => get('/api/app/dispatch/list', params)
+/** 派车申请详情 */
+export const getDispatchDetail = (id) => get(`/api/app/dispatch/${id}`)

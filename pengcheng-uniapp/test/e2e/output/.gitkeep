@@ -1,0 +1,2 @@
+# 测试失败时 dump wxml/screenshot 到此目录
+# 不要把 *.png / *.wxml 实际产物提交到仓库

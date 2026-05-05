@@ -53,6 +53,9 @@ public class AttendanceServiceImpl implements AttendanceService {
         record.setClockInTime(dto.getClockTime());
         record.setClockInLocation(dto.getLocation());
         record.setClockInStatus(status);
+        if (dto.getPhotoUrl() != null) {
+            record.setPhotoUrl(dto.getPhotoUrl());
+        }
         String changeType = record.getId() == null ? "create" : "update";
         if (record.getId() == null) attendanceRecordMapper.insert(record);
         else attendanceRecordMapper.updateById(record);
@@ -71,6 +74,9 @@ public class AttendanceServiceImpl implements AttendanceService {
         record.setClockOutTime(dto.getClockTime());
         record.setClockOutLocation(dto.getLocation());
         record.setClockOutStatus(status);
+        if (dto.getPhotoUrl() != null) {
+            record.setPhotoUrl(dto.getPhotoUrl());
+        }
         String changeType = record.getId() == null ? "create" : "update";
         if (record.getId() == null) attendanceRecordMapper.insert(record);
         else attendanceRecordMapper.updateById(record);
@@ -125,6 +131,9 @@ public class AttendanceServiceImpl implements AttendanceService {
                 .location(dto.getLocation())
                 .remark(dto.getRemark())
                 .build();
+        if (dto.getPhotoUrl() != null) {
+            record.setPhotoUrl(dto.getPhotoUrl());
+        }
         signInRecordMapper.insert(record);
         eventPublisher.publishEvent(new DataChangeEvent(this, "create", "attendance", record.getId()));
         return record.getId();

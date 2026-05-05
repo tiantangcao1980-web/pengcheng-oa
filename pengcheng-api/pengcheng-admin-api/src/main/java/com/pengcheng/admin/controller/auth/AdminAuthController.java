@@ -1,5 +1,6 @@
 package com.pengcheng.admin.controller.auth;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.crypto.digest.BCrypt;
@@ -17,6 +18,7 @@ import com.pengcheng.system.entity.SysUserRole;
 import com.pengcheng.system.helper.SystemConfigHelper;
 import com.pengcheng.system.service.*;
 import com.pengcheng.sms.SmsServiceFactory;
+import com.pengcheng.websocket.WsTicketStore;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -44,6 +46,7 @@ public class AdminAuthController {
     private final StringRedisTemplate redisTemplate;
     private final SmsServiceFactory smsServiceFactory;
     private final LoginStrategyFactory loginStrategyFactory;
+    private final WsTicketStore wsTicketStore;
 
     private static final String CAPTCHA_KEY = "captcha:";
     private static final String SMS_CODE_KEY = "sms:login:";
@@ -178,6 +181,27 @@ public class AdminAuthController {
         result.put("permissions", permissions);
         result.put("menus", menus);
         return Result.ok(result);
+    }
+
+    /**
+     * 颁发 WebSocket 一次性 ticket（5 分钟有效，单次消费）。
+     * <p>
+     * 替代以前在 ws URL 上明文携带 sa-token 长期 token 的做法，避免 token
+     * 出现在 nginx/代理 access_log。客户端先用已登录态调用本接口拿到 ticket，
+     * 再用 {@code /ws/message?ticket=<ticket>} 建立 WebSocket 连接。
+     * <p>
+     * 重连时必须重新调用本接口获取新 ticket，禁止复用已消费 ticket。
+     */
+    @SaCheckLogin
+    @GetMapping("/ws-ticket")
+    public Result<Map<String, Object>> wsTicket() {
+        long userId = StpUtil.getLoginIdAsLong();
+        long ttlSeconds = WsTicketStore.DEFAULT_TTL_SECONDS;
+        String ticket = wsTicketStore.issue(userId, ttlSeconds);
+        Map<String, Object> data = new HashMap<>();
+        data.put("ticket", ticket);
+        data.put("expiresIn", ttlSeconds);
+        return Result.ok(data);
     }
 
     /**

@@ -213,12 +213,24 @@ public class SysChatController {
     @PostMapping("/recall/{msgId}")
     public Result<Void> recallMessage(@PathVariable Long msgId) {
         Long userId = StpUtil.getLoginIdAsLong();
+        // 先取消息（在撤回前），用于知道接收方
+        SysChatMessage origin = chatMessageService.getById(msgId);
         boolean success = chatMessageService.recallMessage(msgId, userId);
         if (!success) {
             return Result.fail("撤回失败，消息不存在或已超过 2 分钟");
         }
-        webSocketHandler.sendToUser(userId,
-                "{\"type\":\"recall\",\"messageId\":" + msgId + "}");
+        String payload = "{\"type\":\"recall\",\"msgId\":" + msgId
+                + ",\"senderId\":" + userId
+                + (origin != null && origin.getReceiverId() != null
+                        ? ",\"receiverId\":" + origin.getReceiverId() : "")
+                + "}";
+        // 推送给自己（多端同步）
+        webSocketHandler.sendToUser(userId, payload);
+        // 推送给对方
+        if (origin != null && origin.getReceiverId() != null
+                && !origin.getReceiverId().equals(userId)) {
+            webSocketHandler.sendToUser(origin.getReceiverId(), payload);
+        }
         return Result.ok();
     }
 

@@ -1,0 +1,28 @@
+-- ----------------------------
+-- 回滚 V13：删除 dispatch_request 表
+--
+-- 适用场景：V1.1「派车申请」模块上线后出现严重问题，
+--           需要回滚后端 jar 到 V1.1 之前的版本，并撤销本次 schema 变更。
+--
+-- ⚠️ 警告：
+--   1. 此操作会删除 dispatch_request 表中所有派车申请记录（包括已通过/已驳回的历史数据）。
+--      这些数据无法从其他表恢复（无外键关联）。
+--   2. 当前版本（V1.1）后端 jar 中 AppDispatchController / AppApprovalController
+--      均依赖 dispatch_request 表。如果先执行此脚本而后端 jar 尚未回滚，所有派车
+--      相关请求（apply / list / detail / approve）都会报
+--      "Table 'dispatch_request' doesn't exist"。
+--      ⚠️ 因此回滚顺序必须是：先回滚后端 jar → 再执行此脚本。
+--   3. AppApprovalController.pending() 接口在旧 jar 中不查询 dispatch_request，
+--      所以审批待办列表不会受影响。
+--
+-- 执行前必做：
+--   1. mysqldump 备份 dispatch_request 表
+--      mysqldump -u<user> -p <db_name> dispatch_request > dispatch_request_backup_$(date +%Y%m%d_%H%M%S).sql
+--   2. 确认后端服务已停止或已切换回不含派车模块的旧 jar
+--
+-- 验证回滚成功：
+--   SHOW TABLES LIKE 'dispatch_request';
+--   预期：返回空结果集
+-- ----------------------------
+
+DROP TABLE IF EXISTS `dispatch_request`;

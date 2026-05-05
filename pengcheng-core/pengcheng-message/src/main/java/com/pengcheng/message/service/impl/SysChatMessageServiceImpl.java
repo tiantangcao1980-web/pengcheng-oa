@@ -139,6 +139,12 @@ public class SysChatMessageServiceImpl implements SysChatMessageService {
     private static final long RECALL_WINDOW_MS = 2 * 60 * 1000;
 
     @Override
+    public SysChatMessage getById(Long messageId) {
+        if (messageId == null) return null;
+        return chatMessageMapper.selectById(messageId);
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean recallMessage(Long messageId, Long userId) {
         SysChatMessage message = chatMessageMapper.selectById(messageId);

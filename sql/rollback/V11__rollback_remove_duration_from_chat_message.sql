@@ -1,0 +1,42 @@
+-- ----------------------------
+-- 回滚 V11：从 sys_chat_message 与 sys_chat_group_message 移除 duration 列
+--
+-- 适用场景：V1.1 移动端「语音消息」上线后出现严重问题，
+--           需要回滚后端 jar 到 V1.0 版本，并撤销本次 schema 变更。
+--
+-- ⚠️ 警告：
+--   1. 此操作会丢失两张表 duration 列上已落库的所有时长信息（INT），
+--      不影响 content 列里的语音 URL；也不会删除对象存储中的音频文件。
+--   2. 旧版本后端 jar（V1.0）不含 duration 字段，SELECT * 写入实体时会忽略
+--      未声明字段，回滚后旧 jar 不会报错。
+--   3. 当前版本（V1.1）后端 jar 中：
+--        - SysChatMessage / ChatGroupMessage 实体均含 duration 字段
+--        - chatMessageMapper.insert / chatGroupMessageMapper.insert 在 INSERT
+--          时会显式列出 `duration` 列
+--      ⚠️ 因此回滚顺序必须是：先回滚后端 jar → 再执行此脚本。
+--      如果先执行此脚本而后端 jar 尚未回滚，新发送消息请求会报
+--      "Unknown column 'duration' in 'field list'"。
+--   4. 历史 V1.1 期间发送的 msgType=5 语音消息回滚后，前端解析将依赖
+--      `pages/chat/index.vue` / `pages/group-chat/index.vue` 中保留的
+--      `#dur=` 旧格式 fallback —— 但 V1.1 已不再写入 #dur= 后缀，
+--      因此回滚后这些消息的语音时长会丢失（气泡会按默认 1 秒显示），
+--      消息本身和音频播放仍正常。
+--
+-- 执行前必做：
+--   1. mysqldump 备份两张消息表
+--      mysqldump -u<user> -p <db_name> sys_chat_message sys_chat_group_message \
+--        > chat_message_backup_$(date +%Y%m%d_%H%M%S).sql
+--   2. 确认后端服务已停止或已切换回不含 duration 字段的旧 jar（V1.0）
+--   3. 确认线上小程序已通过「版本回退」回到 V1.0
+--      （V1.1 前端 sendVoiceFile 会显式发送 duration JSON 字段，
+--       后端旧 jar 反序列化时会忽略，安全；但用户仍能录制语音 →
+--       建议小程序也一并回退避免功能性混乱）
+--
+-- 验证回滚成功：
+--   DESC `sys_chat_message`;
+--   DESC `sys_chat_group_message`;
+--   预期：两张表的列清单中均不再包含 `duration`
+-- ----------------------------
+
+ALTER TABLE `sys_chat_message` DROP COLUMN `duration`;
+ALTER TABLE `sys_chat_group_message` DROP COLUMN `duration`;

@@ -118,6 +118,14 @@
 				if (!name) return '?'
 				return name.charAt(0).toUpperCase()
 			},
+			formatPreview(msgType, content) {
+				if (msgType === 2) return '[图片]'
+				if (msgType === 3) return '[文件]'
+				if (msgType === 4) return content || ''
+				if (msgType === 5) return '[语音]'
+				if (msgType === 99) return '[消息已撤回]'
+				return content || ''
+			},
 			getAvatarColor(name) {
 				const colors = ['#25B7D3', '#F56C6C', '#E6A23C', '#67C23A', '#409EFF', '#9B59B6', '#1ABC9C', '#E74C3C', '#3498DB', '#2ECC71']
 				if (!name) return colors[0]
@@ -169,7 +177,7 @@
 								contactId: otherId,
 								nickname: otherName,
 								avatar: otherAvatar,
-								lastMessage: msg.msgType === 2 ? '[图片]' : msg.content,
+								lastMessage: this.formatPreview(msg.msgType, msg.content),
 								sendTime: msg.sendTime,
 								unreadCount: oldUnreadMap[String(otherId)] || 0
 							}
@@ -204,7 +212,7 @@
 					const senderId = data.senderId
 					const senderName = data.senderName || ''
 					const senderAvatar = data.senderAvatar || ''
-					const content = data.msgType === 2 ? '[图片]' : (data.content || '')
+					const content = this.formatPreview(data.msgType, data.content)
 					const now = new Date().toISOString()
 					const idx = this.conversations.findIndex(c => String(c.contactId) === String(senderId))
 					if (idx > -1) {
@@ -233,7 +241,7 @@
 				}
 				this.groupChatHandler = (data) => {
 					const groupId = data.groupId
-					const content = data.msgType === 2 ? '[图片]' : (data.content || '')
+					const content = this.formatPreview(data.msgType, data.content)
 					const now = new Date().toISOString()
 					const idx = this.groups.findIndex(g => String(g.id) === String(groupId))
 					if (idx > -1) {

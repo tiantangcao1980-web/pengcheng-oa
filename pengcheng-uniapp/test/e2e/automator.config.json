@@ -1,0 +1,24 @@
+{
+  "$comment": "miniprogram-automator 配置：所有敏感字段（appid、cliPath、projectPath）均通过环境变量覆盖，仅默认值落库。",
+  "$envOverride": {
+    "WX_DEVTOOLS_CLI": "覆盖 cliPath；macOS 默认 /Applications/wechatwebdevtools.app/Contents/MacOS/cli；Windows 默认 C:\\Program Files (x86)\\Tencent\\微信web开发者工具\\cli.bat",
+    "WX_PROJECT_PATH": "编译产物路径；HBuilderX 编译微信小程序后通常为 unpackage/dist/dev/mp-weixin",
+    "WX_AUTOMATOR_PORT": "微信开发者工具自动化端口（默认 9420，需 IDE 设置-安全-服务端口开启）",
+    "API_BASE_URL": "测试用后端地址（与小程序 utils/config.js 同源），默认 http://127.0.0.1:8080",
+    "TEST_PHONE": "测试手机号（与 SMS_CODE 配合走手机号登录）",
+    "SMS_CODE": "测试环境固定短信验证码；生产/灰度禁止填写"
+  },
+  "cliPath": "/Applications/wechatwebdevtools.app/Contents/MacOS/cli",
+  "projectPath": "../../unpackage/dist/dev/mp-weixin",
+  "port": 9420,
+  "timeout": {
+    "launch": 60000,
+    "connect": 30000,
+    "step": 15000,
+    "navigate": 10000
+  },
+  "outputDir": "./output",
+  "screenshotOnFailure": true,
+  "wxmlOnFailure": true,
+  "apiBaseUrl": "http://127.0.0.1:8080"
+}

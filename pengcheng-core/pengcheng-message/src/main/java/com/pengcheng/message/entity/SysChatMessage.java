@@ -45,9 +45,14 @@ public class SysChatMessage implements Serializable {
     private String content;
 
     /**
-     * 消息类型（1文本 2图片 3文件）
+     * 消息类型（1文本 2图片 3文件 5语音）
      */
     private Integer msgType;
+
+    /**
+     * 语音消息时长（秒），仅 msgType=5 语音消息使用，其它消息为空
+     */
+    private Integer duration;
 
     /**
      * 是否已撤回

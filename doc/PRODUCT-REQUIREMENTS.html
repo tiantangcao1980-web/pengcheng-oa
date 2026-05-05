@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>MasterLife 产品需求文档 V1.1</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #1a1a1a;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">MasterLife 产品需求文档 V1.1</h1>
+</header>
+<h1 id="masterlife-智慧办公协作平台-产品需求文档">MasterLife
+智慧办公协作平台 · 产品需求文档</h1>
+<blockquote>
+<p><strong>交付节点</strong>：本周五（V1.1 体验版） — 微信小程序 +
+管理后台联合交付<br />
+<strong>目标用户</strong>：房产销售公司中后台员工 / 销售顾问 / 部门经理
+/ 行政与人力 / 财务<br />
+<strong>文档版本</strong>：V1.1（2026-04 现场对齐版）<br />
+<strong>配套文档</strong>：<a
+href="../pengcheng-uniapp/doc/RELEASE-RUNBOOK.md">发布运维手册</a> · <a
+href="../pengcheng-uniapp/doc/MOBILE-DEV-TEST-PLAN.md">测试计划</a> · <a
+href="HANDOFF.md">接手手册</a></p>
+</blockquote>
+<hr />
+<h2 id="一项目概览">一、项目概览</h2>
+<p>MasterLife
+是面向<strong>房产销售行业</strong>定制的一体化办公协作平台，由「微信小程序（员工端）」+「Web
+管理后台（管理端）」两部分组成，通过统一的后端服务（Java + Spring
+Boot）支撑全员的日常办公、即时沟通、客户经营、人事流程与 AI
+智能辅助场景。</p>
+<h3 id="产品定位">1.1 产品定位</h3>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>维度</th>
+<th>定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>行业聚焦</td>
+<td>房产经纪 / 联盟商业务，兼容通用 OA 场景</td>
+</tr>
+<tr>
+<td>协作场景</td>
+<td>「沟通 + 客户 + 申请 + 审批 +
+考勤」一体化，避免企业微信、钉钉、CRM、HR 多系统切换</td>
+</tr>
+<tr>
+<td>移动优先</td>
+<td>销售顾问 80% 工作时间在外勤，小程序为第一入口</td>
+</tr>
+<tr>
+<td>AI 辅助</td>
+<td>内置销售文案生成、对话助手、知识库搜索，降低重复工作量</td>
+</tr>
+<tr>
+<td>数据资产</td>
+<td>客户跟进、成交、佣金、考勤数据沉淀到统一数据库，形成销售经营画像</td>
+</tr>
+</tbody>
+</table>
+<h3 id="关键里程碑">1.2 关键里程碑</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>版本</th>
+<th>时间</th>
+<th>核心交付</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>V1.0</td>
+<td>已上线</td>
+<td>登录、考勤、请假报销、客户报备、聊天文本/图片、审批、工作台</td>
+</tr>
+<tr>
+<td><strong>V1.1</strong></td>
+<td><strong>本周五</strong></td>
+<td><strong>拍照打卡、扫码签到、语音消息、消息撤回、AI
+文案生成、群成员管理、消息搜索、离线消息、派车申请</strong></td>
+</tr>
+<tr>
+<td>V1.2</td>
+<td>下个迭代</td>
+<td>真实支付闭环、群聊搜索/离线、客户管理增强、工作台动态化、移动端权限菜单</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="二用户角色与权限模型">二、用户角色与权限模型</h2>
+<h3 id="角色清单">2.1 角色清单</h3>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>角色</th>
+<th>典型职责</th>
+<th>移动端可见</th>
+<th>管理后台权限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>销售顾问</strong></td>
+<td>客户报备、到访录入、成交录入、外勤打卡</td>
+<td>工作台 / 客户 / 考勤 / 申请 / 聊天 / AI</td>
+<td>否</td>
+</tr>
+<tr>
+<td><strong>销售经理</strong></td>
+<td>团队审批、佣金审核、销售日报查看</td>
+<td>全部 + 审批中心 + 部门数据看板</td>
+<td>是（部门级）</td>
+</tr>
+<tr>
+<td><strong>行政/HR</strong></td>
+<td>考勤汇总、请假调休审批、员工档案</td>
+<td>全部 + 月度考勤汇总</td>
+<td>是（HR 模块）</td>
+</tr>
+<tr>
+<td><strong>财务</strong></td>
+<td>报销/垫佣/预付佣审核、佣金结算、佣金变更日志</td>
+<td>审批中心 + 佣金管理</td>
+<td>是（财务模块）</td>
+</tr>
+<tr>
+<td><strong>管理员</strong></td>
+<td>角色权限、菜单配置、系统监控、数据维护</td>
+<td>全部</td>
+<td>是（全模块 + 系统管理）</td>
+</tr>
+<tr>
+<td><strong>群主/群管理员</strong></td>
+<td>群聊管理（动态身份）</td>
+<td>群成员管理 + 撤回他人消息</td>
+<td>否</td>
+</tr>
+</tbody>
+</table>
+<h3 id="认证体系">2.2 认证体系</h3>
+<ul>
+<li><strong>小程序端</strong>：微信授权登录（首次自动建档）/ 手机号 +
+短信验证码登录</li>
+<li><strong>Web 后台</strong>：用户名 + 密码（含图形验证码）/ Sa-Token
+会话管理</li>
+<li><strong>登录态共享</strong>：同一员工的小程序与管理后台共享
+OPENID/UnionID 关联</li>
+<li><strong>异常保护</strong>：Token 过期自动跳转登录页 / 401 自动重登 /
+弱网下表单数据本地缓存自动重提</li>
+</ul>
+<hr />
+<h2 id="三核心功能模块">三、核心功能模块</h2>
+<h3 id="oa-办公协作已交付-v1.0v1.1">3.1 OA 办公协作（已交付
+V1.0+V1.1）</h3>
+<h4 id="工作台首页">3.1.1 工作台首页</h4>
+<ul>
+<li><strong>统计卡片</strong>：本月待审批数、本月报备数、本月成交数、本月佣金、个人
+KPI 完成度</li>
+<li><strong>快捷入口（九宫格）</strong>：客户报备 / 客户列表 / 到访录入
+/ 考勤打卡 / 扫码签到 / 付款申请 / 审批中心 / AI 助手</li>
+<li><strong>系统通知聚合</strong>：未读 Badge 计数 + 一键跳转</li>
+<li><strong>数据更新提示</strong>：WebSocket 推送数据变更 →
+「数据已更新，点击刷新」横幅</li>
+</ul>
+<h4 id="申请中心">3.1.2 申请中心</h4>
+<p>申请中心覆盖 <strong>6 大类申请</strong>，统一入口（工作台九宫格 +
+我的页快捷入口），统一记录列表（按申请类型 tab 切换）：</p>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>申请大类</th>
+<th>子类型</th>
+<th>关键字段</th>
+<th>当前状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>请假/调休</strong></td>
+<td>请假申请</td>
+<td>请假类型（病假/事假/年假等）/ 起止时间 / 原因</td>
+<td>✅ V1.0</td>
+</tr>
+<tr>
+<td></td>
+<td>调休申请</td>
+<td>调休日期 / 原因 / 含调休额度校验</td>
+<td>✅ V1.0</td>
+</tr>
+<tr>
+<td><strong>付款申请</strong></td>
+<td>报销申请</td>
+<td>报销类型 / 金额 / 发生时间 / 明细</td>
+<td>✅ V1.0</td>
+</tr>
+<tr>
+<td></td>
+<td>垫佣申请</td>
+<td>关联成交记录 / 金额 / 原因</td>
+<td>✅ V1.0</td>
+</tr>
+<tr>
+<td></td>
+<td>预付佣申请</td>
+<td>联盟商 / 关联成交 / 金额 / 原因</td>
+<td>✅ V1.0</td>
+</tr>
+<tr>
+<td><strong>派车申请</strong></td>
+<td>第三方车辆接送</td>
+<td>用车时间起讫 / 起点 / 终点 / 客户姓名 / 联系电话 / 乘车人数 /
+用车事由 / 备注</td>
+<td>✅ V1.1</td>
+</tr>
+<tr>
+<td>申请记录列表</td>
+<td>—</td>
+<td>按类型 tab + 按状态筛选（待审批/通过/驳回）</td>
+<td>✅ V1.1（dispatch 整合）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>付款申请技术细节</strong>：三个子类共享
+<code>payment_request</code> 表 + <code>requestType</code>
+枚举（1=报销/2=垫佣/3=预付佣），后端 <code>AppPaymentController</code>
+统一管理；状态值 <code>1/2/3/4</code> 对应申请中/通过/驳回/已取消。</p>
+<p><strong>派车申请技术细节</strong>（V1.1 新增）： -
+业务边界：仅做申请单 + 审批流，<strong>不维护车辆库 /
+不做时间冲突校验</strong>（车辆由第三方提供） - 数据库：独立
+<code>dispatch_request</code> 单表（V13 SQL） -
+状态值：<code>0=待审批 / 1=通过 / 2=驳回</code>（与 leave/payment
+的状态码不同，前端按类型分别渲染） - API
+路径：<code>POST /api/app/dispatch/apply</code> +
+<code>GET /api/app/dispatch/list</code> +
+<code>GET /api/app/dispatch/{id}</code> -
+入口：工作台九宫格「派车申请」（青蓝色 #13C2C2 + car 图标） - 用车事由
+picker：带看 / 接机 / 送站 / 其他</p>
+<h4 id="审批中心">3.1.3 审批中心</h4>
+<ul>
+<li><strong>待审批分类视图</strong>：请假 / 调休 / 报销 / 垫佣 / 预付佣
+/ 佣金审核 / <strong>派车</strong>（V1.1 新增） 共 7 类</li>
+<li><strong>批量统计</strong>：每类待审批数量（顶部分类格栅 +
+数字徽章）</li>
+<li><strong>详情页</strong>：申请人 / 提交时间 / 字段明细 /
+一键通过/驳回（带备注）</li>
+<li><strong>审批请求体契约</strong>：<code>POST /api/app/approval/{id}/approve</code>
+接收
+<code>{approved: boolean, reason: string, type: "leave|payment|commission|dispatch"}</code></li>
+<li><strong>WebSocket 实时推送</strong>：新申请到达 → 工作台 Badge +
+消息列表系统通知</li>
+</ul>
+<h3 id="即时沟通已交付-v1.0v1.1">3.2 即时沟通（已交付 V1.0+V1.1）</h3>
+<h4 id="私聊一对一">3.2.1 私聊（一对一）</h4>
+<ul>
+<li><strong>消息类型</strong>：文本、图片、文件、<strong>语音</strong>（V1.1
+新增）</li>
+<li><strong>消息撤回</strong>（V1.1 新增）：发送 2
+分钟内可撤回，撤回后双端显示「你/对方撤回了一条消息」</li>
+<li><strong>消息搜索</strong>（V1.1
+新增）：会话内全文搜索，命中关键字高亮显示，点击跳转原消息位置</li>
+<li><strong>离线消息拉取</strong>（V1.1
+新增）：登录/网络恢复后自动拉取离线期间漏收消息，按 seq
+去重，无重复推送</li>
+<li><strong>黑名单</strong>：拉黑后对方无法发起新会话</li>
+<li><strong>会话列表预览</strong>：消息内容根据类型显示
+<code>[图片]/[文件]/[语音]/[消息已撤回]</code></li>
+</ul>
+<h4 id="群聊">3.2.2 群聊</h4>
+<ul>
+<li><strong>群创建/解散</strong>：选择联系人创建群聊</li>
+<li><strong>群成员管理</strong>（V1.1 完整闭环）：
+<ul>
+<li>添加/移除成员（群主/管理员）</li>
+<li>设置/取消管理员（群主）</li>
+<li>转让群主（带二次确认）</li>
+<li>解散群聊（带二次确认）</li>
+<li>退出群聊（普通成员）</li>
+</ul></li>
+<li><strong>群消息</strong>：文本、图片、<strong>语音</strong>、系统消息（入群/退群/改公告等）</li>
+<li><strong>群消息撤回</strong>：本人 2
+分钟内可撤；<strong>群主与管理员不受时间限制可撤他人消息</strong>；系统消息禁止撤回</li>
+<li><strong>群公告</strong>：管理员可编辑</li>
+</ul>
+<h4 id="系统通知">3.2.3 系统通知</h4>
+<ul>
+<li>新申请到达 / 审批结果 / 业务数据变更</li>
+<li>点击通知按业务类型自动跳转（客户/审批/申请/付款）</li>
+</ul>
+<h3 id="房产销售管理已交付-v1.0v1.1">3.3 房产销售管理（已交付
+V1.0+V1.1）</h3>
+<h4 id="客户报备">3.3.1 客户报备</h4>
+<ul>
+<li><strong>报备表单</strong>：客户姓氏 / 联系电话（脱敏） /
+项目（多选，支持搜索） / 联盟商（搜索） / 带看人数 / 备注</li>
+<li><strong>唯一性校验</strong>：相同手机号在保护期内（默认 N
+天）由系统自动判定归属，避免抢客</li>
+<li><strong>状态机</strong>：已报备 → 已到访 → 已成交</li>
+</ul>
+<h4 id="客户列表-详情">3.3.2 客户列表 &amp; 详情</h4>
+<ul>
+<li><strong>多维筛选</strong>：客户姓氏 / 状态 / 项目 /
+报备时间范围</li>
+<li><strong>详情页</strong>：基本信息 + 报备记录 + 跟进时间线</li>
+<li><strong>录入到访</strong>：实际到访时间 / 接待人 / 到访人数</li>
+<li><strong>录入成交</strong>：房号 / 成交金额 / 成交时间 /
+签约状态（已签/未签）/ 订单类型（小订/大定）</li>
+</ul>
+<h4 id="销售日报管理后台">3.3.3 销售日报（管理后台）</h4>
+<ul>
+<li>自动按团队/项目维度生成日报</li>
+<li>可手工补录与重新生成</li>
+<li>历史日报存档与导出</li>
+</ul>
+<h4 id="佣金管理管理后台">3.3.4 佣金管理（管理后台）</h4>
+<ul>
+<li>佣金创建 / 审核 / 变更日志</li>
+<li>结算前置校验（关联成交记录、垫佣抵扣等）</li>
+</ul>
+<h3 id="人事管理-hr已交付-v1.0v1.1">3.4 人事管理 HR（已交付
+V1.0+V1.1）</h3>
+<h4 id="考勤打卡小程序">3.4.1 考勤打卡（小程序）</h4>
+<ul>
+<li><strong>GPS 打卡</strong>：上班 / 下班，定位失败时按钮 disabled +
+提示</li>
+<li><strong>拍照打卡</strong>（V1.1
+新增）：选择拍照后照片随打卡数据上传，落库到
+<code>attendance_record.photo_url</code></li>
+<li><strong>扫码签到</strong>（V1.1 增强）：扫描项目现场二维码 →
+选择性拍照 → 签到成功，照片落库到
+<code>sign_in_record.photo_url</code></li>
+<li><strong>状态卡片</strong>：上班打卡时间 / 下班打卡时间 /
+当日打卡照片缩略图（点击放大）</li>
+<li><strong>月度考勤汇总</strong>：出勤天数 / 迟到次数 / 早退次数 /
+请假天数</li>
+<li><strong>月历视图</strong>：每日打卡状态色点 +
+含照片日期显示相机徽章（V1.1 新增）</li>
+</ul>
+<h4 id="请假与调休">3.4.2 请假与调休</h4>
+<ul>
+<li>请假申请（病/事/年假等多种类型）</li>
+<li>调休申请（含调休额度校验）</li>
+<li>历史申请记录</li>
+</ul>
+<h4 id="个人档案">3.4.3 个人档案</h4>
+<ul>
+<li>头像 / 昵称 / 邮箱 / 手机 / 性别 编辑</li>
+<li>修改密码</li>
+<li>黑名单管理</li>
+</ul>
+<h3 id="ai-智能辅助已交付-v1.0v1.1">3.5 AI 智能辅助（已交付
+V1.0+V1.1）</h3>
+<blockquote>
+<p>AI 模块基于本平台 <code>pengcheng-ai</code> 后端服务，支持知识库
+RAG、对话上下文、流式输出。</p>
+</blockquote>
+<h4 id="ai-对话助手小程序">3.5.1 AI 对话助手（小程序）</h4>
+<ul>
+<li><strong>入口</strong>：工作台快捷入口 / 我的页菜单</li>
+<li><strong>欢迎页快捷提问</strong>：销售数据分析 / 营销文案生成 /
+业绩排行查询 / 客户跟进建议</li>
+<li><strong>多轮对话</strong>：保留 conversationId 维持上下文</li>
+<li><strong>重试机制</strong>：错误时一键重试上次问题</li>
+<li><strong>复制 / 长按操作</strong>：AI 回复支持选中复制</li>
+<li><strong>知识库 RAG</strong>：基于公司项目库 / 销售话术 /
+政策文档检索增强</li>
+</ul>
+<h4 id="ai-营销文案生成">3.5.2 AI 营销文案生成</h4>
+<ul>
+<li><strong>场景类型</strong>：通用文案 / 朋友圈文案 / 短视频脚本</li>
+<li><strong>输入</strong>：项目 ID + 文案类型</li>
+<li><strong>输出</strong>：结构化文案 + 一键复制</li>
+<li><strong>使用频次</strong>：每位销售顾问每日生成 ≥ 3
+篇朋友圈文案的目标</li>
+</ul>
+<h4 id="ai-销售日报智能生成管理后台">3.5.3 AI
+销售日报智能生成（管理后台）</h4>
+<ul>
+<li>自动汇总团队/项目当日报备/到访/成交/电话沟通量</li>
+<li>调用 AI 生成可读性日报草稿</li>
+<li>经理可一键生成 / 重新生成 / 手工微调</li>
+</ul>
+<h4 id="ai-实验配置后台">3.5.4 AI 实验配置（后台）</h4>
+<ul>
+<li>A/B 实验配置 / 审核 / 告警</li>
+<li>实验组分配 / 实验配置历史日志</li>
+<li>模型版本切换灰度</li>
+</ul>
+<h3 id="系统管理管理后台已交付-v1.0">3.6 系统管理（管理后台，已交付
+V1.0）</h3>
+<table>
+<thead>
+<tr>
+<th>模块</th>
+<th>功能</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>用户管理</td>
+<td>增删改查 / 角色绑定 / 部门归属</td>
+</tr>
+<tr>
+<td>角色管理</td>
+<td>创建角色 / 菜单分配 / 数据范围</td>
+</tr>
+<tr>
+<td>菜单管理</td>
+<td>树形菜单 / 路由配置 / 按钮权限</td>
+</tr>
+<tr>
+<td>部门管理</td>
+<td>组织架构树</td>
+</tr>
+<tr>
+<td>字典管理</td>
+<td>业务字典维护</td>
+</tr>
+<tr>
+<td>操作日志</td>
+<td>所有写操作审计</td>
+</tr>
+<tr>
+<td>心跳监控</td>
+<td>在线员工心态 / 异常告警</td>
+</tr>
+<tr>
+<td>服务器管理</td>
+<td>多服务器健康监控</td>
+</tr>
+<tr>
+<td>缓存管理</td>
+<td>Redis key/value 管理</td>
+</tr>
+<tr>
+<td>文件管理</td>
+<td>文件分组 / 上传 / 下载 / 预览</td>
+</tr>
+<tr>
+<td>任务调度</td>
+<td>Quartz 定时任务管理</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="四微信小程序专项功能v1.1-重点交付">四、微信小程序专项功能（V1.1
+重点交付）</h2>
+<h3 id="项目结构">4.1 项目结构</h3>
+<table>
+<thead>
+<tr>
+<th>入口 tab</th>
+<th>页面</th>
+<th>主要能力</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>工作台</td>
+<td>pages/workbench/index</td>
+<td>统计卡片 + 九宫格 + 通知聚合</td>
+</tr>
+<tr>
+<td>消息</td>
+<td>pages/index/index</td>
+<td>私聊会话列表 + 群聊列表 + 系统通知</td>
+</tr>
+<tr>
+<td>通讯录</td>
+<td>pages/contacts/index</td>
+<td>同事查找 / 部门通讯录</td>
+</tr>
+<tr>
+<td>我的</td>
+<td>pages/profile/index</td>
+<td>个人资料 + 快捷功能入口</td>
+</tr>
+</tbody>
+</table>
+<p>合计 <strong>27 个页面</strong>，覆盖 5 大业务域：聊天 / 客户 / 考勤
+/ 申请审批 / AI。</p>
+<h3 id="v1.1-新增微信小程序专项能力">4.2 V1.1
+新增微信小程序专项能力</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>能力</th>
+<th>用户价值</th>
+<th>技术实现要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>微信授权登录 + 选头像/昵称</strong></td>
+<td>首次进入零成本</td>
+<td>wx.login → 后端换 token → choose-avatar</td>
+</tr>
+<tr>
+<td><strong>拍照打卡</strong></td>
+<td>防代打卡 / 现场存证</td>
+<td>uni.chooseImage 强制 sourceType=camera</td>
+</tr>
+<tr>
+<td><strong>扫码签到</strong></td>
+<td>项目现场考勤</td>
+<td>uni.scanCode 解析项目二维码</td>
+</tr>
+<tr>
+<td><strong>语音消息</strong></td>
+<td>外勤场景下解放双手</td>
+<td>uni.getRecorderManager 录音 + 上传 + 播放</td>
+</tr>
+<tr>
+<td><strong>消息撤回</strong></td>
+<td>错发可挽回</td>
+<td>长按菜单 / 2 分钟时限 / WebSocket 双端同步</td>
+</tr>
+<tr>
+<td><strong>消息搜索</strong></td>
+<td>长会话快速定位</td>
+<td>顶部搜索框 + 高亮 + 跳转锚点</td>
+</tr>
+<tr>
+<td><strong>离线消息拉取</strong></td>
+<td>不漏消息</td>
+<td>App.onLaunch 拉取 + seq 水位去重</td>
+</tr>
+<tr>
+<td><strong>派车申请</strong></td>
+<td>销售带客户用车一键提交 + 远程审批</td>
+<td>9 字段表单 + datetime picker + 审批流接入</td>
+</tr>
+<tr>
+<td><strong>WebSocket ticket 鉴权</strong></td>
+<td>长连接安全</td>
+<td>短期一次性票据替代 URL 明文 token</td>
+</tr>
+<tr>
+<td><strong>TabBar Badge</strong></td>
+<td>未读消息一目了然</td>
+<td>自动同步未读数</td>
+</tr>
+<tr>
+<td><strong>数据更新提示</strong></td>
+<td>多端协作可感知</td>
+<td>WebSocket dataChange 推送 → 横幅提示</td>
+</tr>
+</tbody>
+</table>
+<h3 id="小程序兼容与可达性">4.3 小程序兼容与可达性</h3>
+<ul>
+<li><strong>支持平台</strong>：微信小程序（首发）/ H5 冒烟测试</li>
+<li><strong>测试机型</strong>：iOS 17+/微信、Android 13+/微信、Android
+10/微信（旧机）</li>
+<li><strong>网络容错</strong>：弱网下关键表单提交本地缓存（<code>pending_submissions</code>）+
+网络恢复自动重提</li>
+<li><strong>安全区适配</strong>：iPhone 全面屏 / Android
+异形屏底部不遮挡</li>
+<li><strong>加密传输</strong>：API 响应支持 AES-GCM
+解密（敏感数据加密落地）</li>
+</ul>
+<hr />
+<h2 id="五ai-功能详细需求">五、AI 功能详细需求</h2>
+<h3 id="已实现-ai-能力清单">5.1 已实现 AI 能力清单</h3>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>能力</th>
+<th>API 路径</th>
+<th>入口</th>
+<th>实现状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AI 对话助手（多轮）</td>
+<td>POST /api/app/ai/chat</td>
+<td>小程序 AI 助手页</td>
+<td>✅ V1.0</td>
+</tr>
+<tr>
+<td>营销文案生成</td>
+<td>POST /api/app/ai/copywriting</td>
+<td>小程序 AI 助手页顶部面板</td>
+<td>✅ V1.0</td>
+</tr>
+<tr>
+<td>知识库语义检索</td>
+<td>searchKnowledgeBase</td>
+<td>内部调用（对话 RAG）</td>
+<td>✅ V1.0</td>
+</tr>
+<tr>
+<td>销售日报 AI 生成</td>
+<td>DailyReportController.generate</td>
+<td>管理后台</td>
+<td>✅ V1.0</td>
+</tr>
+<tr>
+<td>实验配置与告警</td>
+<td>sys_ai_experiment_* 系列</td>
+<td>管理后台</td>
+<td>✅ V1.0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="v1.1-体验优化">5.2 V1.1 体验优化</h3>
+<ul>
+<li><strong>对话流式响应</strong>：AI 回复以 typing
+动画呈现，用户可中途取消</li>
+<li><strong>错误重试</strong>：网络/服务异常时一键重发上次问题</li>
+<li><strong>快捷提问标签</strong>：销售数据 / 文案 / 业绩 /
+跟进建议四类预设</li>
+<li><strong>复制反馈</strong>：点击复制 → toast「已复制」</li>
+</ul>
+<h3 id="v1.2-候选-ai-增强">5.3 V1.2 候选 AI 增强</h3>
+<table>
+<thead>
+<tr>
+<th>候选项</th>
+<th>业务价值</th>
+<th>优先级</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>客户跟进建议自动生成（基于历史报备/到访/成交画像）</td>
+<td>高</td>
+<td>P0</td>
+</tr>
+<tr>
+<td>销售话术实时纠偏（聊天页 AI 协作）</td>
+<td>中</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>项目卖点 PPT 一键生成</td>
+<td>中</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>经理「业绩异常预警」AI 总结</td>
+<td>高</td>
+<td>P0</td>
+</tr>
+<tr>
+<td>客户分级与标签 AI 自动打标</td>
+<td>中</td>
+<td>P2</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="六消息系统约定前后端契约">六、消息系统约定（前后端契约）</h2>
+<h3 id="消息类型msgtype">6.1 消息类型（msgType）</h3>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>msgType</th>
+<th>含义</th>
+<th>适用</th>
+<th>content 字段含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>文本</td>
+<td>私聊 / 群聊</td>
+<td>文本字符串</td>
+</tr>
+<tr>
+<td>2</td>
+<td>图片</td>
+<td>私聊 / 群聊</td>
+<td>图片 URL</td>
+</tr>
+<tr>
+<td>3</td>
+<td>文件</td>
+<td>私聊</td>
+<td>文件 URL</td>
+</tr>
+<tr>
+<td>4</td>
+<td>系统消息</td>
+<td><strong>仅群聊</strong>（入群、改公告等）</td>
+<td>系统提示文字（<strong>禁止撤回</strong>）</td>
+</tr>
+<tr>
+<td>5</td>
+<td>语音</td>
+<td>私聊 / 群聊</td>
+<td>音频 URL（duration 单独字段，秒）</td>
+</tr>
+<tr>
+<td>99</td>
+<td>撤回占位</td>
+<td>私聊 / 群聊</td>
+<td>“你/对方撤回了一条消息”</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>详见 <a
+href="../pengcheng-uniapp/doc/MOBILE-DEV-TEST-PLAN.md#九消息系统约定">移动端开发与测试计划</a>
+第九节。</p>
+</blockquote>
+<h3 id="消息撤回业务规则">6.2 消息撤回业务规则</h3>
+<ul>
+<li>消息发送 <strong>2 分钟内</strong>可撤回（私聊与群聊一致）</li>
+<li>群聊：群主与管理员（role≥1）<strong>不受 2 分钟限制 +
+可撤他人消息</strong></li>
+<li>群聊：msgType=4 系统消息禁止撤回</li>
+<li>撤回后双端 WebSocket 推送：私聊 <code>type=recall</code>，群聊
+<code>type=groupRecall</code></li>
+<li>已撤回消息禁止二次撤回</li>
+</ul>
+<hr />
+<h2 id="七技术架构概览高阶视图">七、技术架构概览（高阶视图）</h2>
+<pre><code>┌──────────────────────┐    ┌──────────────────────┐
+│  微信小程序（员工端） │    │  Web 管理后台（PC）   │
+│  uniapp + Vue 3      │    │  Vue 3 + uview-plus  │
+└──────────┬───────────┘    └──────────┬───────────┘
+           │                            │
+           │   HTTPS + WebSocket(ticket) │
+           ▼                            ▼
+   ┌─────────────────────────────────────────────┐
+   │      Spring Boot 后端（Java 17）            │
+   │  ┌────────────┬────────────┬─────────────┐  │
+   │  │ App API    │ Admin API  │ Web API     │  │
+   │  │（小程序）   │（后台管理） │（前端 Web） │  │
+   │  └────────────┴────────────┴─────────────┘  │
+   │  ┌────────────────────────────────────────┐ │
+   │  │ 业务模块：HR / Realty / Message / AI / │ │
+   │  │ Auth / File / Mail / SMS / Pay / Push  │ │
+   │  └────────────────────────────────────────┘ │
+   └────┬──────────────┬──────────────┬──────────┘
+        │              │              │
+        ▼              ▼              ▼
+   ┌────────┐    ┌──────────┐   ┌──────────┐
+   │ MySQL  │    │  Redis   │   │  COS 对象 │
+   │（业务） │    │（缓存/   │   │   存储   │
+   │        │    │  Token） │   │          │
+   └────────┘    └──────────┘   └──────────┘</code></pre>
+<h3 id="关键技术选型">7.1 关键技术选型</h3>
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>选型</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>前端框架</td>
+<td>Vue 3 + uview-plus 3.3</td>
+<td>移动端组件库</td>
+</tr>
+<tr>
+<td>跨端编译</td>
+<td>uniapp</td>
+<td>一套代码到微信小程序 + H5 + App</td>
+</tr>
+<tr>
+<td>后端框架</td>
+<td>Spring Boot + MyBatis-Plus</td>
+<td>业务服务</td>
+</tr>
+<tr>
+<td>鉴权</td>
+<td>Sa-Token + JWT</td>
+<td>身份认证</td>
+</tr>
+<tr>
+<td>实时通信</td>
+<td>WebSocket（Spring 原生 + ticket 鉴权）</td>
+<td>消息推送</td>
+</tr>
+<tr>
+<td>数据加密</td>
+<td>AES-GCM 响应解密</td>
+<td>敏感数据保护</td>
+</tr>
+<tr>
+<td>文件存储</td>
+<td>COS / 文件服务</td>
+<td>头像 / 打卡照片 / 消息附件</td>
+</tr>
+<tr>
+<td>数据库迁移</td>
+<td>Flyway（V0~V12）</td>
+<td>schema 版本控制</td>
+</tr>
+<tr>
+<td>AI 编排</td>
+<td>OpenClaw / 自研 Service</td>
+<td>多模型路由</td>
+</tr>
+</tbody>
+</table>
+<h3 id="部署形态">7.2 部署形态</h3>
+<ul>
+<li>后端：Docker 容器 + 多副本（pengcheng-starter）</li>
+<li>数据库：MySQL 8 主从</li>
+<li>缓存：Redis 集群</li>
+<li>小程序：微信公众平台体验版 → 灰度 → 正式版</li>
+<li>后台：Nginx 静态托管 + 反代 API</li>
+</ul>
+<hr />
+<h2 id="八本周五交付清单">八、本周五交付清单</h2>
+<h3 id="代码层面已就绪">8.1 代码层面（已就绪 ✅）</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>项</th>
+<th>状态</th>
+<th>验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>50+ 文件改动（V1.0+V1.1 全量）</td>
+<td>✅</td>
+<td>git diff +2002/-287 行</td>
+</tr>
+<tr>
+<td>后端编译</td>
+<td>✅</td>
+<td>mvn test-compile 全 26 模块 SUCCESS</td>
+</tr>
+<tr>
+<td>后端测试</td>
+<td>✅</td>
+<td>226 项测试全过（含 27 个 V1.1 新增）</td>
+</tr>
+<tr>
+<td>前端验证</td>
+<td>✅</td>
+<td>npm run verify 三阶段 0 错 0 警告（API/UI/Schema）</td>
+</tr>
+<tr>
+<td>数据库迁移</td>
+<td>✅</td>
+<td>V10/V11/V12/<strong>V13</strong>（派车申请） + 对应 rollback
+SQL</td>
+</tr>
+<tr>
+<td>CI 流水线</td>
+<td>✅</td>
+<td>GitHub Actions 三 job（前端/后端/schema）</td>
+</tr>
+<tr>
+<td>E2E 骨架</td>
+<td>✅</td>
+<td>9 条 miniprogram-automator 测试骨架</td>
+</tr>
+</tbody>
+</table>
+<h3 id="文档已就绪">8.2 文档（已就绪 ✅）</h3>
+<ul>
+<li><a
+href="PRODUCT-REQUIREMENTS.md">PRODUCT-REQUIREMENTS.md</a>（本文）</li>
+<li><a href="../pengcheng-uniapp/doc/RELEASE-RUNBOOK.md">发布运维手册
+RELEASE-RUNBOOK.md</a></li>
+<li><a
+href="../pengcheng-uniapp/doc/MOBILE-DEV-TEST-PLAN.md">移动端开发与测试计划
+MOBILE-DEV-TEST-PLAN.md</a></li>
+<li><a href="COMMIT-PLAN.md">Commit 拆分提案 COMMIT-PLAN.md</a></li>
+<li><a href="PR-DESCRIPTION.md">PR 描述 PR-DESCRIPTION.md</a></li>
+<li><a href="HANDOFF.md">接手手册 HANDOFF.md</a></li>
+</ul>
+<h3 id="待用户运维操作发布前">8.3 待用户/运维操作（发布前）</h3>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>#</th>
+<th>任务</th>
+<th>责任人</th>
+<th>阻塞物</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>填 manifest.json 微信小程序 appid</td>
+<td>产品/客户</td>
+<td>微信公众平台账号</td>
+</tr>
+<tr>
+<td>2</td>
+<td>切换 utils/config.js 到生产 HTTPS 域名</td>
+<td>运维</td>
+<td>生产域名确认</td>
+</tr>
+<tr>
+<td>3</td>
+<td>微信「服务器域名」白名单（request/socket/uploadFile）</td>
+<td>产品/客户</td>
+<td>微信公众平台后台</td>
+</tr>
+<tr>
+<td>4</td>
+<td>跑 V10/V11/V12 SQL 到生产库（按 RUNBOOK 顺序）</td>
+<td>DBA</td>
+<td>备份 + 维护窗口</td>
+</tr>
+<tr>
+<td>5</td>
+<td>部署后端新 jar</td>
+<td>运维</td>
+<td>服务器访问</td>
+</tr>
+<tr>
+<td>6</td>
+<td>HBuilderX 上传体验版 + 真机跑 25 条 TC</td>
+<td>产品 + QA</td>
+<td>真机 + 微信开发者工具</td>
+</tr>
+<tr>
+<td>7</td>
+<td>灰度上线 → 24h 观察 → 正式发布</td>
+<td>产品</td>
+<td>微信审核通过</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="九验收标准">九、验收标准</h2>
+<h3 id="功能验收25-条-tc详见-测试计划第五节">9.1 功能验收（25 条
+TC，详见 <a
+href="../pengcheng-uniapp/doc/MOBILE-DEV-TEST-PLAN.md">测试计划第五节</a>）</h3>
+<h4 id="p0-主流程15-条">P0 主流程（15 条）</h4>
+<ul>
+<li>TC-01 微信授权登录 → 工作台</li>
+<li>TC-02 手机号 + 验证码登录</li>
+<li>TC-03 Token 过期自动重登</li>
+<li>TC-04 系统通知点击标记已读</li>
+<li>TC-05 GPS 打卡（不拍照）</li>
+<li>TC-06 拍照打卡（含照片落库）</li>
+<li>TC-07 关闭定位权限的兜底提示</li>
+<li>TC-08 项目二维码扫码签到</li>
+<li>TC-09 客户全流程：报备 → 到访 → 成交</li>
+<li>TC-10 5 类申请提交流转</li>
+<li>TC-11 审批中心通过/驳回</li>
+<li>TC-12 私聊文字 + 图片 + 语音</li>
+<li>TC-13 群聊全流程</li>
+<li>TC-14 AI 文案生成 + 对话</li>
+<li>TC-15 个人资料 + 改密 + 黑名单</li>
+</ul>
+<h4 id="p1-边界与稳定性10-条">P1 边界与稳定性（10 条）</h4>
+<ul>
+<li>TC-20 弱网/断网下表单本地缓存</li>
+<li>TC-21 WebSocket 断线指数退避重连</li>
+<li>TC-22 H5 端 TabBar Badge 不抛错</li>
+<li>TC-23 加密响应自动解密</li>
+<li>TC-24 401 自动跳登录</li>
+<li>TC-25 安全区适配（iPhone 14 Pro / 全面屏）</li>
+</ul>
+<h3 id="非功能验收">9.2 非功能验收</h3>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>目标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>体验版二维码分发</td>
+<td>≥ 3 名内部员工试用 24h 无 P0</td>
+</tr>
+<tr>
+<td>接口平均响应时间</td>
+<td>&lt; 500ms（90 分位）</td>
+</tr>
+<tr>
+<td>WebSocket 在线率</td>
+<td>&gt; 99%（30 分钟内）</td>
+</tr>
+<tr>
+<td>关键流程成功率</td>
+<td>登录 / 打卡 / 发消息 ≥ 99.5%</td>
+</tr>
+<tr>
+<td>体验版 → 正式版</td>
+<td>微信审核通过且灰度 24h 无 P0</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="十v1.2-演进规划下一迭代">十、V1.2 演进规划（下一迭代）</h2>
+<p>按业务价值与依赖度排序：</p>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>#</th>
+<th>项</th>
+<th>业务价值</th>
+<th>依赖</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>真实支付闭环（小程序原生支付）</td>
+<td>高</td>
+<td>商户号资质</td>
+</tr>
+<tr>
+<td>2</td>
+<td>客户管理增强（附件/跟进时间线/标签）</td>
+<td>高</td>
+<td>产品需求细化</td>
+</tr>
+<tr>
+<td>3</td>
+<td>AI 客户跟进建议自动生成</td>
+<td>高</td>
+<td>客户画像数据积累</td>
+</tr>
+<tr>
+<td>4</td>
+<td>群聊消息搜索 + 离线拉取（后端补）</td>
+<td>中</td>
+<td>后端 ChatGroupController 扩展</td>
+</tr>
+<tr>
+<td>5</td>
+<td>工作台快捷入口动态化（按角色权限渲染）</td>
+<td>中</td>
+<td>菜单接口标准化</td>
+</tr>
+<tr>
+<td>6</td>
+<td>群聊 V2（群头像/群二维码/<span class="citation"
+data-cites="某成员">@某成员</span>）</td>
+<td>中</td>
+<td>UI 重构</td>
+</tr>
+<tr>
+<td>7</td>
+<td>移动端实时音视频会议</td>
+<td>中</td>
+<td>WebRTC 引入</td>
+</tr>
+<tr>
+<td>8</td>
+<td>AI 销售话术实时纠偏</td>
+<td>中</td>
+<td>聊天敏感词 + AI 协作</td>
+</tr>
+<tr>
+<td>9</td>
+<td>删除 WebSocket token 兼容分支</td>
+<td>低</td>
+<td>V1.1 上线 ≥4 周 + 日志确认</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="十一风险与应急预案">十一、风险与应急预案</h2>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>风险</th>
+<th>概率</th>
+<th>影响</th>
+<th>缓解措施</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>微信审核驳回（涉及个人信息收集）</td>
+<td>中</td>
+<td>上线延期</td>
+<td>隐私政策 / 用户协议齐备 + 审核话术准备</td>
+</tr>
+<tr>
+<td>iOS 微信后台杀进程导致 WebSocket 断</td>
+<td>中</td>
+<td>消息漏收</td>
+<td>已实现：1.5x 退避重连 + onLaunch 离线消息拉取</td>
+</tr>
+<tr>
+<td>生产数据库未备份直接跑 V10-V12</td>
+<td>低</td>
+<td>数据丢失</td>
+<td>RUNBOOK 强制 mysqldump 步骤 + 三个 rollback SQL 就绪</td>
+</tr>
+<tr>
+<td>拍照打卡照片占用存储过快</td>
+<td>低</td>
+<td>成本上升</td>
+<td>已实现孤儿清理；后续可加定时清理任务</td>
+</tr>
+<tr>
+<td>AI 服务限流/故障</td>
+<td>中</td>
+<td>文案生成不可用</td>
+<td>前端已实现错误重试与降级 toast</td>
+</tr>
+<tr>
+<td>灰度后大量用户反馈</td>
+<td>低</td>
+<td>紧急回滚</td>
+<td>微信小程序「版本回退」5 分钟内可生效</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="十二联系人-决策矩阵">十二、联系人 / 决策矩阵</h2>
+<table>
+<thead>
+<tr>
+<th>角色</th>
+<th>决策范围</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>产品负责人</strong></td>
+<td>功能优先级 / 文案审核 / V1.2 排期</td>
+</tr>
+<tr>
+<td><strong>技术负责人</strong></td>
+<td>架构演进 / 安全合规 / 灰度策略</td>
+</tr>
+<tr>
+<td><strong>DBA</strong></td>
+<td>SQL 迁移审核 / 备份恢复</td>
+</tr>
+<tr>
+<td><strong>运维</strong></td>
+<td>后端部署 / 域名/证书 / 监控告警</td>
+</tr>
+<tr>
+<td><strong>测试</strong></td>
+<td>25 条 TC 执行 / 体验版分发</td>
+</tr>
+<tr>
+<td><strong>客户对接人</strong></td>
+<td>验收标准确认 / 上线时间 / 灰度名单</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="附录关键文件索引">附录：关键文件索引</h2>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>类别</th>
+<th>路径</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>后端业务源码</td>
+<td><code>pengcheng-api/</code> + <code>pengcheng-core/</code> +
+<code>pengcheng-infra/</code></td>
+</tr>
+<tr>
+<td>移动端源码</td>
+<td><code>pengcheng-uniapp/</code></td>
+</tr>
+<tr>
+<td>管理后台源码</td>
+<td><code>pengcheng-ui/</code></td>
+</tr>
+<tr>
+<td>数据库迁移</td>
+<td><code>sql/V0~V12*.sql</code> + <code>sql/rollback/</code></td>
+</tr>
+<tr>
+<td>配置文件</td>
+<td><code>pengcheng-starter/src/main/resources/application*.yml</code></td>
+</tr>
+<tr>
+<td>容器化</td>
+<td><code>Dockerfile</code> + <code>docker-compose.yml</code></td>
+</tr>
+<tr>
+<td>CI 流水线</td>
+<td><code>.github/workflows/ci.yml</code></td>
+</tr>
+<tr>
+<td>运维文档</td>
+<td><code>pengcheng-uniapp/doc/RELEASE-RUNBOOK.md</code></td>
+</tr>
+<tr>
+<td>测试计划</td>
+<td><code>pengcheng-uniapp/doc/MOBILE-DEV-TEST-PLAN.md</code></td>
+</tr>
+<tr>
+<td>接手手册</td>
+<td><code>doc/HANDOFF.md</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<p><strong>本周五验收前请确认</strong>： - [ ] 客户已 review
+本文档第三章「核心功能模块」内容 - [ ] 客户已确认第八章 8.3 节 7
+项运维操作的责任人 - [ ] 客户已签收第九章 25 条验收 TC - [ ] 微信小程序
+appid + 生产域名已就位 - [ ] 灰度名单（≥ 3 名内部员工）已确定</p>
+</body>
+</html>

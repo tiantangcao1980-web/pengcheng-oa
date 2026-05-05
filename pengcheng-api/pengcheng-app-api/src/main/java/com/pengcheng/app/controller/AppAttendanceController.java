@@ -55,6 +55,7 @@ public class AppAttendanceController {
                 .userId(userId)
                 .clockTime(clockTime)
                 .location(location)
+                .photoUrl(dto.getPhotoUrl())
                 .build();
 
         if ("out".equals(dto.getType())) {
@@ -97,6 +98,7 @@ public class AppAttendanceController {
                 .signInTime(now)
                 .location(location)
                 .remark("项目签到: " + project.getProjectName())
+                .photoUrl(dto.getPhotoUrl())
                 .build();
 
         attendanceService.signIn(signInDTO);

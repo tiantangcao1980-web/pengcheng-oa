@@ -11,6 +11,9 @@ import com.pengcheng.hr.attendance.entity.CompensateRequest;
 import com.pengcheng.hr.attendance.entity.LeaveRequest;
 import com.pengcheng.hr.attendance.mapper.CompensateRequestMapper;
 import com.pengcheng.hr.attendance.mapper.LeaveRequestMapper;
+import com.pengcheng.hr.dispatch.entity.DispatchRequest;
+import com.pengcheng.hr.dispatch.mapper.DispatchRequestMapper;
+import com.pengcheng.hr.dispatch.service.DispatchService;
 import com.pengcheng.realty.commission.dto.CommissionAuditDTO;
 import com.pengcheng.realty.commission.entity.Commission;
 import com.pengcheng.realty.commission.mapper.CommissionMapper;
@@ -45,6 +48,8 @@ public class AppApprovalController {
     private final PaymentService paymentService;
     private final CommissionMapper commissionMapper;
     private final CommissionService commissionService;
+    private final DispatchRequestMapper dispatchRequestMapper;
+    private final DispatchService dispatchService;
     private final SysUserService userService;
 
     /**
@@ -75,6 +80,12 @@ public class AppApprovalController {
                 new LambdaQueryWrapper<Commission>()
                         .eq(Commission::getAuditStatus, CommissionService.AUDIT_STATUS_PENDING)
                         .orderByDesc(Commission::getCreateTime));
+
+        // 待审批派车申请（V1.1：status=0）
+        List<DispatchRequest> pendingDispatches = dispatchRequestMapper.selectList(
+                new LambdaQueryWrapper<DispatchRequest>()
+                        .eq(DispatchRequest::getStatus, DispatchService.STATUS_PENDING)
+                        .orderByDesc(DispatchRequest::getCreateTime));
 
         // 构建请假/调休审批项
         List<ApprovalPendingVO.ApprovalItem> leaveItems = new ArrayList<>();
@@ -123,12 +134,25 @@ public class AppApprovalController {
                     .build());
         }
 
-        int totalCount = leaveItems.size() + paymentItems.size() + commissionItems.size();
+        // 构建派车审批项（V1.1）
+        List<ApprovalPendingVO.ApprovalItem> dispatchItems = new ArrayList<>();
+        for (DispatchRequest dr : pendingDispatches) {
+            dispatchItems.add(ApprovalPendingVO.ApprovalItem.builder()
+                    .id(dr.getId())
+                    .type("dispatch")
+                    .applicantName(resolveUserName(dr.getUserId()))
+                    .summary(buildDispatchSummary(dr))
+                    .applyTime(dr.getCreateTime())
+                    .build());
+        }
+
+        int totalCount = leaveItems.size() + paymentItems.size() + commissionItems.size() + dispatchItems.size();
 
         ApprovalPendingVO vo = ApprovalPendingVO.builder()
                 .leaveItems(leaveItems)
                 .paymentItems(paymentItems)
                 .commissionItems(commissionItems)
+                .dispatchItems(dispatchItems)
                 .totalCount(totalCount)
                 .build();
 
@@ -146,6 +170,7 @@ public class AppApprovalController {
             case "compensate" -> Result.ok(buildCompensateDetail(id));
             case "expense", "advance", "prepay" -> Result.ok(buildPaymentDetail(id));
             case "commission" -> Result.ok(buildCommissionDetail(id));
+            case "dispatch" -> Result.ok(buildDispatchDetail(id));
             default -> Result.fail(400, "无效的审批类型: " + type);
         };
     }
@@ -168,6 +193,7 @@ public class AppApprovalController {
             case "compensate" -> approveCompensate(id, dto.getApproved());
             case "expense", "advance", "prepay" -> approvePayment(id, approverId, dto.getApproved(), dto.getReason());
             case "commission" -> approveCommission(id, approverId, dto.getApproved(), dto.getReason());
+            case "dispatch" -> dispatchService.approve(id, approverId, dto.getApproved(), dto.getReason());
             default -> {
                 return Result.fail(400, "无效的审批类型: " + type);
             }
@@ -264,6 +290,32 @@ public class AppApprovalController {
                 .build();
     }
 
+    private ApprovalDetailVO buildDispatchDetail(Long id) {
+        DispatchRequest dr = dispatchRequestMapper.selectById(id);
+        if (dr == null) {
+            throw new IllegalArgumentException("派车申请不存在");
+        }
+        // 单审批流：审批通过/驳回后，构建一条审批历史
+        List<ApprovalDetailVO.ApprovalHistory> histories = new ArrayList<>();
+        if (dr.getStatus() != null && dr.getStatus() != DispatchService.STATUS_PENDING && dr.getApproverId() != null) {
+            histories.add(ApprovalDetailVO.ApprovalHistory.builder()
+                    .approverName(resolveUserName(dr.getApproverId()))
+                    .result(dr.getStatus() == DispatchService.STATUS_APPROVED ? 1 : 2)
+                    .remark(dr.getApproveRemark())
+                    .approvalTime(dr.getApproveTime())
+                    .build());
+        }
+        return ApprovalDetailVO.builder()
+                .id(dr.getId())
+                .type("dispatch")
+                .applicantName(resolveUserName(dr.getUserId()))
+                .summary(buildDispatchSummary(dr))
+                .status(dr.getStatus())
+                .applyTime(dr.getCreateTime())
+                .histories(histories)
+                .build();
+    }
+
     // ========== 审批执行 ==========
 
     private void approveLeave(Long id, Boolean approved) {
@@ -339,6 +391,17 @@ public class AppApprovalController {
             default -> "付款申请";
         };
         return typeLabel + " - ¥" + pr.getAmount();
+    }
+
+    private String buildDispatchSummary(DispatchRequest dr) {
+        StringBuilder sb = new StringBuilder("派车申请 ");
+        if (dr.getStartLocation() != null) sb.append(dr.getStartLocation());
+        sb.append(" → ");
+        if (dr.getEndLocation() != null) sb.append(dr.getEndLocation());
+        if (dr.getUseTimeStart() != null) {
+            sb.append(" (").append(dr.getUseTimeStart().toLocalDate()).append(")");
+        }
+        return sb.toString();
     }
 
     static String resolvePaymentType(Integer requestType) {
