@@ -1,6 +1,7 @@
 package com.pengcheng.message.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.pengcheng.common.annotation.DataScope;
 import com.pengcheng.message.entity.ChatGroup;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -10,9 +11,17 @@ import java.util.List;
 
 /**
  * 群聊Mapper
+ *
+ * <p>数据权限：群级别可见性主要由 sys_chat_group_member 表决定（业务过滤），
+ * 但 {@link #listOwned} 用于"我创建的群"管理后台视图，可直接挂 @DataScope。
  */
 @Mapper
 public interface ChatGroupMapper extends BaseMapper<ChatGroup> {
+
+    /** "我创建的群"列表（受 @DataScope 自动注入约束）。 */
+    @DataScope(userAlias = "owner_id")
+    @Select("SELECT * FROM sys_chat_group WHERE status = 1 ORDER BY update_time DESC")
+    List<ChatGroup> listOwned();
     
     /**
      * 查询用户加入的群列表

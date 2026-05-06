@@ -1,5 +1,6 @@
 package com.pengcheng.admin.controller.system;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.stp.StpUtil;
 import com.pengcheng.common.result.Result;
 import com.pengcheng.system.search.dto.SearchResultDTO;
@@ -12,10 +13,13 @@ import java.util.Map;
 
 /**
  * 全局智能搜索
+ *
+ * <p>本 controller 全为只读，登录态用户均可调用，无需额外权限码。</p>
  */
 @RestController
 @RequestMapping("/search")
 @RequiredArgsConstructor
+@SaCheckLogin
 public class GlobalSearchController {
 
     private final GlobalSearchService searchService;

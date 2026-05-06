@@ -53,11 +53,14 @@ public class PushServiceFactory {
         String masterSecret = configHelper.getPushMasterSecret();
 
         PushService service = switch (provider) {
-            case JpushPushService.PROVIDER_TYPE -> new JpushPushService(appKey, masterSecret);
-            case UmengPushService.PROVIDER_TYPE -> new UmengPushService(appKey, masterSecret);
-            case GetuiPushService.PROVIDER_TYPE -> new GetuiPushService(appKey, masterSecret);
+            // 极光/友盟/个推 占位实现已删（"拒绝假成功"占位的技术债，未接真实 SDK）
+            // 后续如需真实推送，建议接阿里云移动推送 EMAS 或腾讯移动推送 TPNS
+            // 当前路径默认走 Console 输出（开发友好），生产关闭推送或用控制台日志做事件流
             default -> {
-                log.warn("未知的推送服务商: {}，使用控制台输出", provider);
+                if (!ConsolePushService.PROVIDER_TYPE.equals(provider)) {
+                    log.warn("推送服务商 [{}] 暂未接通真实 SDK，降级到控制台输出。" +
+                            "如需真实推送请接阿里云 EMAS 或腾讯 TPNS。", provider);
+                }
                 yield new ConsolePushService();
             }
         };

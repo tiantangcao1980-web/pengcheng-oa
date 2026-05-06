@@ -145,6 +145,7 @@ import {
 } from '@vicons/ionicons5'
 import request from '@/utils/request'
 import { useUserStore } from '@/stores/user'
+import { sanitizeHtml } from '@/utils/sanitize'
 
 const message = useMessage()
 const userStore = useUserStore()
@@ -165,7 +166,7 @@ const newSpace = ref({ name: '', description: '', visibility: 'private' })
 
 const renderedContent = computed(() => {
   if (!currentDoc.value?.content) return ''
-  return currentDoc.value.content
+  const html = currentDoc.value.content
     .replace(/^### (.+)$/gm, '<h3>$1</h3>')
     .replace(/^## (.+)$/gm, '<h2>$1</h2>')
     .replace(/^# (.+)$/gm, '<h1>$1</h1>')
@@ -174,6 +175,7 @@ const renderedContent = computed(() => {
     .replace(/`(.+?)`/g, '<code>$1</code>')
     .replace(/^- (.+)$/gm, '<li>$1</li>')
     .replace(/\n/g, '<br>')
+  return sanitizeHtml(html)
 })
 
 const formatTime = (t: string) => t ? new Date(t).toLocaleString('zh-CN') : ''

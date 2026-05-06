@@ -131,7 +131,7 @@
           <span>发布时间：{{ detailData.createTime }}</span>
         </div>
         <n-divider />
-        <div class="notice-content" v-html="detailData.content"></div>
+        <div class="notice-content" v-html="sanitizeHtml(detailData.content)"></div>
       </div>
     </n-modal>
   </div>
@@ -145,6 +145,7 @@ import { noticeApi, type SysNotice } from '@/api/message'
 import RichTextEditor from '@/components/RichTextEditor.vue'
 import { fileApi } from '@/api/system'
 import { useUserStore } from '@/stores/user'
+import { sanitizeHtml } from '@/utils/sanitize'
 
 const message = useMessage()
 const dialog = useDialog()

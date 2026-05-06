@@ -45,4 +45,19 @@ public class CustomerVisit extends BaseEntity {
      * 备注
      */
     private String remark;
+
+    /**
+     * 媒体类型（V48）：image / voice / video / mixed
+     */
+    private String mediaType;
+
+    /**
+     * 媒体 URL 列表（V48），存储为 JSON 字符串。前端解析为 string[]。
+     */
+    private String mediaUrls;
+
+    /**
+     * 语音时长（秒），仅 mediaType=voice 时有效（V48）
+     */
+    private Integer voiceDuration;
 }

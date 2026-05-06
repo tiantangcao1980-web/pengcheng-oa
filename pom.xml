@@ -37,8 +37,12 @@
         <jqwik.version>1.8.2</jqwik.version>
         <knife4j.version>4.4.0</knife4j.version>
         <jacoco.version>0.8.12</jacoco.version>
-        <jacoco.skip>true</jacoco.skip>
-        <coverage.line.minimum>0.45</coverage.line.minimum>
+        <jacoco.skip>false</jacoco.skip>
+        <coverage.line.minimum>0.00</coverage.line.minimum>
+        <!-- 支付 SDK 锁版本（finance-checklist §6 / DEV-PLAN §WP-S6-G-2） -->
+        <alipay-sdk.version>4.40.272.ALL</alipay-sdk.version>
+        <wechatpay-java.version>0.2.12</wechatpay-java.version>
+        <zxing.version>3.5.2</zxing.version>
     </properties>
 
     <dependencyManagement>
@@ -275,6 +279,28 @@
                 <groupId>org.apache.tika</groupId>
                 <artifactId>tika-parsers-standard-package</artifactId>
                 <version>${tika.version}</version>
+            </dependency>
+
+            <!-- ==================== 支付 SDK 版本锁定 ==================== -->
+            <dependency>
+                <groupId>com.alipay.sdk</groupId>
+                <artifactId>alipay-sdk-java</artifactId>
+                <version>${alipay-sdk.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.wechatpay-apiv3</groupId>
+                <artifactId>wechatpay-java</artifactId>
+                <version>${wechatpay-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.zxing</groupId>
+                <artifactId>core</artifactId>
+                <version>${zxing.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.zxing</groupId>
+                <artifactId>javase</artifactId>
+                <version>${zxing.version}</version>
             </dependency>
 
             <!-- ==================== 测试依赖 ==================== -->

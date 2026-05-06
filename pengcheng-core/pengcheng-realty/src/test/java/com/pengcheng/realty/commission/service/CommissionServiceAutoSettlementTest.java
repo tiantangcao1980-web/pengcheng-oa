@@ -63,6 +63,7 @@ class CommissionServiceAutoSettlementTest {
                 commissionMapper,
                 commissionDetailMapper,
                 commissionChangeLogMapper,
+                org.springframework.beans.factory.ObjectProvider.class.cast(emptyProvider()),
                 customerDealMapper,
                 customerMapper,
                 customerProjectMapper,
@@ -70,6 +71,15 @@ class CommissionServiceAutoSettlementTest {
                 commissionCalculator,
                 eventPublisher
         );
+    }
+
+    /** 提供空的 ObjectProvider，用于测试时 commissionCreateFailedMapperProvider 没有 bean 也能跑。 */
+    @SuppressWarnings("unchecked")
+    private static <T> org.springframework.beans.factory.ObjectProvider<T> emptyProvider() {
+        org.springframework.beans.factory.ObjectProvider<T> mock =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(mock.getIfAvailable()).thenReturn(null);
+        return mock;
     }
 
     @Test

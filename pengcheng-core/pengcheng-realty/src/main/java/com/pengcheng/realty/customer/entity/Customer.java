@@ -41,6 +41,11 @@ public class Customer extends BaseEntity {
     private String phone;
 
     /**
+     * 手机号明文 SHA-256 hash（用于 UNIQUE 防并发抢报，由 service 层在写入前填充）
+     */
+    private String phoneHash;
+
+    /**
      * 脱敏手机号（前3后4）
      */
     private String phoneMasked;

@@ -47,8 +47,8 @@
           >
             <div class="item-icon">{{ typeIcon(item.type) }}</div>
             <div class="item-content">
-              <div class="item-title" v-html="highlightKeyword(item.title)"></div>
-              <div class="item-snippet" v-html="highlightKeyword(item.snippet)"></div>
+              <div class="item-title" v-html="sanitizeInline(highlightKeyword(item.title))"></div>
+              <div class="item-snippet" v-html="sanitizeInline(highlightKeyword(item.snippet))"></div>
             </div>
             <div class="item-time" v-if="item.updatedAt">{{ formatTime(item.updatedAt) }}</div>
           </div>
@@ -100,6 +100,7 @@ import { useRouter } from 'vue-router'
 import { NModal, NInput, NIcon, NTag, NButton, NSpin, NEmpty } from 'naive-ui'
 import { SearchOutline } from '@vicons/ionicons5'
 import { request } from '@/utils/request'
+import { sanitizeInline } from '@/utils/sanitize'
 
 const router = useRouter()
 
@@ -156,10 +157,21 @@ function typeIcon(type: string): string {
   return icons[type] || '📄'
 }
 
+function escapeHtml(s: string): string {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 function highlightKeyword(text: string): string {
-  if (!text || !keyword.value) return text || ''
+  if (!text) return ''
+  const safe = escapeHtml(text)
+  if (!keyword.value) return safe
   const kw = keyword.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return text.replace(new RegExp(`(${kw})`, 'gi'), '<mark>$1</mark>')
+  return safe.replace(new RegExp(`(${kw})`, 'gi'), '<mark>$1</mark>')
 }
 
 function formatTime(time: string): string {

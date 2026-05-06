@@ -1,5 +1,6 @@
 package com.pengcheng.admin.controller.ai;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -29,6 +30,7 @@ public class AiMemoryController {
      * 分页查询记忆列表
      */
     @GetMapping("/list")
+    @SaCheckPermission("ai:memory:read")
     public Result<Map<String, Object>> list(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize,
@@ -63,6 +65,7 @@ public class AiMemoryController {
      * 统计信息
      */
     @GetMapping("/stats")
+    @SaCheckPermission("ai:memory:read")
     public Result<Map<String, Object>> stats() {
         LambdaQueryWrapper<AiMemory> base = new LambdaQueryWrapper<>();
         base.eq(AiMemory::getDeleted, false);
@@ -84,6 +87,7 @@ public class AiMemoryController {
      * 手动升级为长期记忆
      */
     @PostMapping("/{id}/promote")
+    @SaCheckPermission("ai:memory:edit")
     public Result<Void> promote(@PathVariable Long id) {
         memoryService.promoteToLongTerm(id);
         return Result.ok();
@@ -93,6 +97,7 @@ public class AiMemoryController {
      * 删除记忆
      */
     @DeleteMapping("/{id}")
+    @SaCheckPermission("ai:memory:edit")
     public Result<Void> delete(@PathVariable Long id) {
         Long userId = StpUtil.getLoginIdAsLong();
         memoryService.deleteMemory(id, userId);
@@ -103,6 +108,7 @@ public class AiMemoryController {
      * 搜索记忆（FULLTEXT）
      */
     @GetMapping("/search")
+    @SaCheckPermission("ai:memory:read")
     public Result<?> search(@RequestParam String keyword, @RequestParam(defaultValue = "20") int limit) {
         Long userId = StpUtil.getLoginIdAsLong();
         return Result.ok(memoryService.searchMemories(userId, keyword, limit));

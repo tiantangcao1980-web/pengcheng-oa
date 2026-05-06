@@ -37,6 +37,20 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- EasyExcel: 考勤导入导出（V49 引入） -->
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>easyexcel</artifactId>
+            <version>3.3.4</version>
+        </dependency>
+
+        <!-- jakarta.servlet: 流式响应（HttpServletResponse 编译期依赖） -->
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
         <!-- ==================== 测试依赖 ==================== -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

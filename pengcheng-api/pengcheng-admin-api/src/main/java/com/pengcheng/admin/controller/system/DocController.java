@@ -1,5 +1,7 @@
 package com.pengcheng.admin.controller.system;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.stp.StpUtil;
 import com.pengcheng.common.result.Result;
 import com.pengcheng.system.doc.entity.Doc;
@@ -14,10 +16,19 @@ import java.util.List;
 
 /**
  * 云文档管理接口
+ *
+ * <p>权限码约定：</p>
+ * <ul>
+ *   <li>{@code system:doc:space:list/create/update/delete} 控空间。</li>
+ *   <li>{@code system:doc:list/get/create/update/delete} 控文档。</li>
+ *   <li>{@code system:doc:version:list/restore} 控版本。</li>
+ *   <li>{@code system:doc:export} 控导出。</li>
+ * </ul>
  */
 @RestController
 @RequestMapping("/doc")
 @RequiredArgsConstructor
+@SaCheckLogin
 public class DocController {
 
     private final DocService docService;
@@ -25,24 +36,28 @@ public class DocController {
     // ========== 空间 ==========
 
     @GetMapping("/spaces")
+    @SaCheckPermission("system:doc:space:list")
     public Result<List<DocSpace>> getSpaces() {
         Long userId = StpUtil.getLoginIdAsLong();
         return Result.ok(docService.getUserSpaces(userId));
     }
 
     @PostMapping("/space")
+    @SaCheckPermission("system:doc:space:create")
     public Result<DocSpace> createSpace(@RequestBody DocSpace space) {
         space.setOwnerId(StpUtil.getLoginIdAsLong());
         return Result.ok(docService.createSpace(space));
     }
 
     @PutMapping("/space")
+    @SaCheckPermission("system:doc:space:update")
     public Result<Void> updateSpace(@RequestBody DocSpace space) {
         docService.updateSpace(space);
         return Result.ok();
     }
 
     @DeleteMapping("/space/{id}")
+    @SaCheckPermission("system:doc:space:delete")
     public Result<Void> deleteSpace(@PathVariable Long id) {
         docService.deleteSpace(id);
         return Result.ok();
@@ -51,22 +66,26 @@ public class DocController {
     // ========== 文档 ==========
 
     @GetMapping("/tree/{spaceId}")
+    @SaCheckPermission("system:doc:list")
     public Result<List<Doc>> getDocTree(@PathVariable Long spaceId) {
         return Result.ok(docService.getDocTree(spaceId));
     }
 
     @GetMapping("/{id}")
+    @SaCheckPermission("system:doc:get")
     public Result<Doc> getDoc(@PathVariable Long id) {
         return Result.ok(docService.getDoc(id));
     }
 
     @PostMapping("/create")
+    @SaCheckPermission("system:doc:create")
     public Result<Doc> createDoc(@RequestBody Doc doc) {
         doc.setCreatorId(StpUtil.getLoginIdAsLong());
         return Result.ok(docService.createDoc(doc));
     }
 
     @PutMapping("/update")
+    @SaCheckPermission("system:doc:update")
     public Result<Void> updateDoc(@RequestBody Doc doc) {
         Long editorId = StpUtil.getLoginIdAsLong();
         docService.updateDoc(doc, editorId);
@@ -74,12 +93,14 @@ public class DocController {
     }
 
     @DeleteMapping("/{id}")
+    @SaCheckPermission("system:doc:delete")
     public Result<Void> deleteDoc(@PathVariable Long id) {
         docService.deleteDoc(id);
         return Result.ok();
     }
 
     @PostMapping("/move")
+    @SaCheckPermission("system:doc:update")
     public Result<Void> moveDoc(@RequestParam Long docId, @RequestParam Long newParentId,
                            @RequestParam(defaultValue = "0") Integer sortOrder) {
         docService.moveDoc(docId, newParentId, sortOrder);
@@ -89,11 +110,13 @@ public class DocController {
     // ========== 版本 ==========
 
     @GetMapping("/versions/{docId}")
+    @SaCheckPermission("system:doc:version:list")
     public Result<List<DocVersion>> getVersions(@PathVariable Long docId) {
         return Result.ok(docService.getVersionHistory(docId));
     }
 
     @PostMapping("/versions/restore")
+    @SaCheckPermission("system:doc:version:restore")
     public Result<Void> restoreVersion(@RequestParam Long docId, @RequestParam Integer version) {
         Long editorId = StpUtil.getLoginIdAsLong();
         docService.restoreVersion(docId, version, editorId);
@@ -103,6 +126,7 @@ public class DocController {
     // ========== 搜索 ==========
 
     @GetMapping("/search")
+    @SaCheckPermission("system:doc:list")
     public Result<List<Doc>> searchDocs(@RequestParam Long spaceId, @RequestParam String keyword) {
         return Result.ok(docService.searchDocs(spaceId, keyword));
     }
@@ -114,6 +138,7 @@ public class DocController {
      */
     @GetMapping(value = "/export/{id}", produces = MediaType.TEXT_HTML_VALUE)
     @ResponseBody
+    @SaCheckPermission("system:doc:export")
     public String exportDocAsHtml(@PathVariable Long id) {
         Doc doc = docService.getDoc(id);
         if (doc == null) return "<html><body><p>文档不存在</p></body></html>";

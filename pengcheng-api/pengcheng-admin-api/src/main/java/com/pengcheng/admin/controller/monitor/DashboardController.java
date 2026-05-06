@@ -1,5 +1,7 @@
 package com.pengcheng.admin.controller.monitor;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.pengcheng.common.result.Result;
 import com.pengcheng.system.mapper.SysMenuMapper;
 import com.pengcheng.system.mapper.SysRoleMapper;
@@ -12,10 +14,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 首页控制器
+ *
+ * <p>权限码：{@code monitor:dashboard:list}。</p>
  */
 @RestController
 @RequestMapping("/dashboard")
 @RequiredArgsConstructor
+@SaCheckLogin
 public class DashboardController {
 
     private final SysUserMapper userMapper;
@@ -26,6 +31,7 @@ public class DashboardController {
      * 获取首页统计数据
      */
     @GetMapping("/stats")
+    @SaCheckPermission("monitor:dashboard:list")
     public Result<DashboardStats> stats() {
         DashboardStats stats = new DashboardStats();
 

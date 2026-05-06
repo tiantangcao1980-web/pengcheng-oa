@@ -1,5 +1,6 @@
 package com.pengcheng.admin.controller.ai;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.pengcheng.ai.service.AiContentService;
 import com.pengcheng.common.result.Result;
 import com.pengcheng.system.annotation.Log;
@@ -24,6 +25,7 @@ public class AiContentController {
      * @return 生成的营销文案
      */
     @PostMapping("/marketing")
+    @SaCheckPermission("ai:content:generate")
     @Log(title = "营销文案生成", businessType = BusinessType.OTHER)
     public Result<String> generateMarketing(@RequestBody MarketingRequest request) {
         if (request.keywords() == null || request.keywords().isBlank()) {

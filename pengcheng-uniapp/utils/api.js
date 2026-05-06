@@ -233,3 +233,95 @@ export const aiChat = (data) => post('/api/app/ai/chat', data)
 
 /** AI 营销文案生成 */
 export const aiCopywriting = (data) => post('/api/app/ai/copywriting', data)
+
+// ==================== 财务 - 佣金（admin 端复用） ====================
+// 注：admin 端接口需 realty:commission:* 权限，App 端用户登录态会带 token 调用，由后端鉴权裁决；测试 / fallback 场景下若 401/403，前端 toast 提示即可。
+
+/** 佣金分页查询（status / period / projectId 等） */
+export const getCommissionPage = (params) => get('/api/admin/commission/page', params)
+
+/** 佣金创建 */
+export const createCommission = (data) => post('/api/admin/commission/create', data)
+
+/** 佣金审核（财务）*/
+export const auditCommission = (data) => post('/api/admin/commission/audit', data)
+
+/** 佣金变更日志 */
+export const getCommissionChangelog = (commissionId) =>
+  get('/api/admin/commission/changelog', { commissionId })
+
+/** 检查结佣触发条件 */
+export const checkCommissionSettlement = (dealId) =>
+  get('/api/admin/commission/settlement/check', { dealId })
+
+// ==================== 财务 - 应收回款 ====================
+
+/** 创建回款计划 */
+export const createReceivablePlan = (data) => post('/api/admin/receivable/plan', data)
+
+/** 分页查询回款计划 */
+export const pageReceivablePlans = (data) => post('/api/admin/receivable/plan/page', data)
+
+/** 登记到账 */
+export const registerReceivableRecord = (data) => post('/api/admin/receivable/record', data)
+
+/** 查询某分期的所有到账流水 */
+export const listReceivableRecords = (planId) =>
+  get(`/api/admin/receivable/record/list/${planId}`)
+
+/** 未处理的应收告警列表（含逾期标识） */
+export const listOpenReceivableAlerts = () => get('/api/admin/receivable/alert/open')
+
+/** 回款总览统计 */
+export const getReceivableStats = () => get('/api/admin/receivable/stats')
+
+/** 手动触发逾期扫描（运维） */
+export const runReceivableOverdueCheck = () =>
+  post('/api/admin/receivable/check/overdue')
+
+// ==================== 项目 ====================
+
+/** 项目分页查询 */
+export const getProjectPage = (params) => get('/api/admin/project/page', params)
+
+/** 项目详情 */
+export const getProjectDetail = (id) => get(`/api/admin/project/${id}`)
+
+/** 创建项目 */
+export const createProject = (data) => post('/api/admin/project/create', data)
+
+/** 编辑项目 */
+export const updateProject = (data) => put('/api/admin/project/update', data)
+
+/** 录入 / 更新佣金规则 */
+export const saveProjectCommissionRule = (data) =>
+  post('/api/admin/project/commission-rule', data)
+
+/** 审批佣金规则 */
+export const approveProjectCommissionRule = (ruleId, approved) =>
+  post(`/api/admin/project/commission-rule/approve?ruleId=${ruleId}&approved=${approved}`)
+
+/** 项目当前生效的佣金规则 */
+export const getActiveProjectCommissionRule = (projectId) =>
+  get(`/api/admin/project/commission-rule/active/${projectId}`)
+
+/** 项目佣金规则全部版本 */
+export const getProjectCommissionRuleVersions = (projectId) =>
+  get(`/api/admin/project/commission-rule/versions/${projectId}`)
+
+// ==================== 成交确认 ====================
+// 注：当前后端无独立 /api/admin/customer/deal/{id}/confirm 端点，
+// 沿用 App 端 /api/app/customer/deal（创建）+ /api/admin/customer/deal/update（修改）。
+
+/** 成交记录更新（admin） */
+export const updateCustomerDeal = (data) => post('/api/admin/customer/deal/update', data)
+
+/** 成交确认（兼容包装）：优先调 admin update，回退 app deal 录入 */
+export const confirmCustomerDeal = async (id, data) => {
+  try {
+    return await updateCustomerDeal({ ...data, customerId: Number(id) })
+  } catch (e) {
+    // 没有 update 权限或后端未开放，则视为新增
+    return await post('/api/app/customer/deal', { ...data, customerId: Number(id) })
+  }
+}

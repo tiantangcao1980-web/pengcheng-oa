@@ -12,12 +12,22 @@ import com.pengcheng.message.mapper.ChatGroupMemberMapper;
 import com.pengcheng.message.mapper.ChatGroupMessageMapper;
 import com.pengcheng.system.mapper.SysUserMapper;
 import com.pengcheng.message.service.ChatGroupService;
+import com.pengcheng.message.service.OfflineMessageService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.LinkedHashSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * 群聊服务实现
@@ -25,11 +35,19 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class ChatGroupServiceImpl implements ChatGroupService {
-    
+
+    /** 解析形如 "@昵称" 的片段：以 @ 开头、非空白结尾，最长 30 字符 */
+    private static final Pattern AT_PATTERN = Pattern.compile("@([\\u4e00-\\u9fa5_A-Za-z0-9]{1,30})");
+
     private final ChatGroupMapper groupMapper;
     private final ChatGroupMemberMapper memberMapper;
     private final ChatGroupMessageMapper messageMapper;
     private final SysUserMapper userMapper;
+    private final JdbcTemplate jdbcTemplate;
+
+    /** 可选注入：离线消息补偿服务（不依赖时仍可工作） */
+    @Autowired(required = false)
+    private OfflineMessageService offlineMessageService;
     
     @Override
     @Transactional
@@ -289,34 +307,132 @@ public class ChatGroupServiceImpl implements ChatGroupService {
     
     @Override
     public ChatGroupMessage sendMessage(Long groupId, Long senderId, String content, Integer msgType) {
+        return sendMessage(groupId, senderId, content, msgType, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ChatGroupMessage sendMessage(Long groupId, Long senderId, String content, Integer msgType, Long replyToId) {
         // 检查是否是群成员
         ChatGroupMember member = memberMapper.selectMemberInfo(groupId, senderId);
         if (member == null) {
             throw new RuntimeException("你不是该群成员");
         }
-        if (member.getMuted() == 1) {
+        if (member.getMuted() != null && member.getMuted() == 1) {
             throw new RuntimeException("你已被禁言");
         }
-        
+
         SysUser sender = userMapper.selectById(senderId);
-        
+
+        // ① 解析 @ 提及（@昵称 → user_id 列表，仅限群内成员）
+        List<Long> atUserIds = resolveAtUserIds(groupId, content);
+
+        // ② 引用消息存在性校验（必须是同一群的非撤回消息）
+        if (replyToId != null) {
+            ChatGroupMessage reply = messageMapper.selectById(replyToId);
+            if (reply == null || !groupId.equals(reply.getGroupId())
+                    || (reply.getRecalled() != null && reply.getRecalled() == 1)) {
+                throw new RuntimeException("引用的消息不存在或已被撤回");
+            }
+        }
+
         ChatGroupMessage message = new ChatGroupMessage();
         message.setGroupId(groupId);
         message.setSenderId(senderId);
-        message.setSenderName(member.getNickname() != null ? member.getNickname() : sender.getNickname());
-        message.setSenderAvatar(sender.getAvatar());
+        message.setSenderName(member.getNickname() != null ? member.getNickname()
+                : (sender != null ? sender.getNickname() : "未知用户"));
+        message.setSenderAvatar(sender != null ? sender.getAvatar() : null);
         message.setContent(content);
         message.setMsgType(msgType != null ? msgType : 1);
+        message.setRecalled(0);
+        message.setReplyToId(replyToId);
+        message.setSeq(nextGroupSeq(groupId));
+        if (!atUserIds.isEmpty()) {
+            message.setAtUserIds(atUserIds.stream().map(String::valueOf).collect(Collectors.joining(",")));
+        }
         message.setSendTime(LocalDateTime.now());
         messageMapper.insert(message);
-        
+
         // 更新群的更新时间
         ChatGroup group = new ChatGroup();
         group.setId(groupId);
         group.setUpdateTime(LocalDateTime.now());
         groupMapper.updateById(group);
-        
+
+        // ③ 给群成员（除发送者外）入队离线补偿
+        if (offlineMessageService != null) {
+            List<Long> recipients = memberMapper.selectMemberIds(groupId);
+            if (recipients != null) {
+                List<Long> targets = recipients.stream()
+                        .filter(uid -> uid != null && !uid.equals(senderId))
+                        .collect(Collectors.toList());
+                if (!targets.isEmpty()) {
+                    offlineMessageService.enqueueBatch(targets, message.getId(),
+                            OfflineMessageService.TYPE_GROUP_CHAT, message.getSeq());
+                }
+            }
+        }
+
         return message;
+    }
+
+    /**
+     * 群消息序列号生成。
+     * <p>
+     * 利用 sys_chat_sequence 行级 UPDATE 在事务内自增，scope = "group_{groupId}"。
+     * 单群内严格递增；不同群独立。INSERT IGNORE + SELECT 保证首次访问也能正确生成。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public long nextGroupSeq(Long groupId) {
+        if (groupId == null) {
+            return 0L;
+        }
+        String scope = "group_" + groupId;
+        // 1. 确保行存在（V50 已为现有群预置；新群首次发消息时兜底）
+        jdbcTemplate.update("INSERT IGNORE INTO sys_chat_sequence(scope, current_seq) VALUES(?, 0)", scope);
+        // 2. 行级递增
+        jdbcTemplate.update("UPDATE sys_chat_sequence SET current_seq = current_seq + 1 WHERE scope = ?", scope);
+        // 3. 读取
+        Long seq = jdbcTemplate.queryForObject(
+                "SELECT current_seq FROM sys_chat_sequence WHERE scope = ?", Long.class, scope);
+        return seq != null ? seq : 0L;
+    }
+
+    /**
+     * 解析消息正文中的 @nickname，映射成群内成员的 user_id。
+     * <p>
+     * 不存在的昵称会被忽略，避免向非群成员推送 mention。
+     */
+    List<Long> resolveAtUserIds(Long groupId, String content) {
+        if (content == null || content.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<String> nicknames = new LinkedHashSet<>();
+        Matcher matcher = AT_PATTERN.matcher(content);
+        while (matcher.find()) {
+            nicknames.add(matcher.group(1));
+        }
+        if (nicknames.isEmpty()) {
+            return Collections.emptyList();
+        }
+        // 限制 @ 数量，避免恶意爆炸
+        if (nicknames.size() > 50) {
+            nicknames = nicknames.stream().limit(50).collect(Collectors.toCollection(LinkedHashSet::new));
+        }
+        List<ChatGroupMember> members = memberMapper.selectGroupMembers(groupId);
+        if (members == null || members.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> result = new ArrayList<>();
+        for (ChatGroupMember m : members) {
+            if (m.getUserId() == null) continue;
+            String mNick = m.getNickname() != null ? m.getNickname() : m.getUserNickname();
+            if (mNick != null && nicknames.contains(mNick)) {
+                result.add(m.getUserId());
+            }
+        }
+        return result;
     }
     
     @Override

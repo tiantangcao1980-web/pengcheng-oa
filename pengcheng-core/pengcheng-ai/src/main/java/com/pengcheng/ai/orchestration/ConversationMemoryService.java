@@ -1,5 +1,6 @@
 package com.pengcheng.ai.orchestration;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pengcheng.ai.config.AiProperties;
 import lombok.RequiredArgsConstructor;
@@ -18,13 +19,33 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * 会话记忆服务（Redis）
+ * <p>
+ * Key 命名（批次 4-E 加上租户/用户前缀，防止用户 A 读取用户 B 的对话）：
+ * {@code ai:memory:{tenant}:{user}:{conversationId}:messages}
+ * {@code ai:memory:{tenant}:{user}:{conversationId}:summary}
+ * <p>
+ * - tenant：当前 V3.x 单租户固定为 "0"，V4.0 多租户时从上下文取
+ * - user：从 Sa-Token 取当前登录用户 ID，未登录回退为 "anon"
+ * <p>
+ * 旧 key 格式 {@code pengcheng:ai:conv:{conv}:messages} 自动平滑：
+ * 读取时若新 key 取不到，会尝试旧 key 兼容（仅保留一个版本周期）。
+ *
+ * @see ai-checklist §8 ConversationMemoryService 租户/用户隔离
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ConversationMemoryService {
 
-    private static final String KEY_PREFIX = "pengcheng:ai:conv:";
+    /** 新 key 前缀（批次 4-E）：ai:memory:{tenant}:{user}:{conv}:* */
+    private static final String KEY_PREFIX = "ai:memory:";
+    /** 旧 key 前缀（兼容读取） */
+    private static final String LEGACY_KEY_PREFIX = "pengcheng:ai:conv:";
+    /** V3.x 单租户占位（V4.0 改为真实 tenantId） */
+    private static final String DEFAULT_TENANT = "0";
+    /** 未登录占位 user */
+    private static final String ANONYMOUS_USER = "anon";
+
     private static final int SUMMARY_LINE_MAX = 24;
     private static final int SUMMARY_CONTENT_MAX = 80;
 
@@ -215,11 +236,45 @@ public class ConversationMemoryService {
     }
 
     private String key(String conversationId) {
-        return KEY_PREFIX + conversationId + ":messages";
+        return prefix(conversationId) + ":messages";
     }
 
     private String summaryKey(String conversationId) {
-        return KEY_PREFIX + conversationId + ":summary";
+        return prefix(conversationId) + ":summary";
+    }
+
+    /**
+     * 拼接租户 + 用户 + 会话前缀。
+     * 为可测试性提供 protected 方法 {@link #resolveTenantId()} / {@link #resolveUserId()}。
+     */
+    private String prefix(String conversationId) {
+        return KEY_PREFIX + resolveTenantId() + ":" + resolveUserId() + ":" + conversationId;
+    }
+
+    /**
+     * 当前租户。V3.x 固定为 "0"（单租户），V4.0 从上下文取。
+     * 留为 protected 以方便测试覆盖。
+     */
+    protected String resolveTenantId() {
+        return DEFAULT_TENANT;
+    }
+
+    /**
+     * 当前用户。从 Sa-Token 取，未登录返回 "anon"。
+     * 留为 protected 以方便测试覆盖。
+     */
+    protected String resolveUserId() {
+        try {
+            Object id = StpUtil.getLoginIdDefaultNull();
+            if (id == null) {
+                return ANONYMOUS_USER;
+            }
+            String s = String.valueOf(id);
+            return StringUtils.hasText(s) ? s : ANONYMOUS_USER;
+        } catch (Exception ex) {
+            // Sa-Token 未初始化（如单元测试）
+            return ANONYMOUS_USER;
+        }
     }
 
     public record MessageItem(String role, String content, LocalDateTime timestamp) {

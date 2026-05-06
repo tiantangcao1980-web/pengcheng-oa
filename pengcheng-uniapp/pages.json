@@ -173,6 +173,48 @@
 			"style": {
 				"navigationBarTitleText": "AI助手"
 			}
+		},
+		{
+			"path": "pages/commission/list",
+			"style": {
+				"navigationBarTitleText": "佣金"
+			}
+		},
+		{
+			"path": "pages/commission/detail",
+			"style": {
+				"navigationBarTitleText": "佣金详情"
+			}
+		},
+		{
+			"path": "pages/receivable/list",
+			"style": {
+				"navigationBarTitleText": "应收"
+			}
+		},
+		{
+			"path": "pages/receivable/detail",
+			"style": {
+				"navigationBarTitleText": "应收详情"
+			}
+		},
+		{
+			"path": "pages/project/list",
+			"style": {
+				"navigationBarTitleText": "项目"
+			}
+		},
+		{
+			"path": "pages/project/detail",
+			"style": {
+				"navigationBarTitleText": "项目详情"
+			}
+		},
+		{
+			"path": "pages/dealConfirm/index",
+			"style": {
+				"navigationBarTitleText": "成交确认"
+			}
 		}
 	],
 	"globalStyle": {

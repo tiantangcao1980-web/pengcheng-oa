@@ -1,5 +1,6 @@
 package com.pengcheng.admin.controller.ai;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.pengcheng.ai.orchestration.AgentOrchestratorService;
 import com.pengcheng.ai.orchestration.AgentScene;
 import com.pengcheng.ai.orchestration.OrchestratedChatResult;
@@ -36,6 +37,7 @@ public class AiChatController {
      * @return 对话结果（包含内容和展示类型）
      */
     @PostMapping
+    @SaCheckPermission("ai:chat:invoke")
     @Log(title = "AI对话", businessType = BusinessType.OTHER)
     public Result<ChatResponse> chat(@RequestBody ChatRequest request) {
         if (request.message() == null || request.message().isBlank()) {
@@ -63,6 +65,7 @@ public class AiChatController {
      * @return SSE 流式响应
      */
     @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @SaCheckPermission("ai:chat:invoke")
     public Flux<String> streamChat(@RequestBody ChatRequest request) {
         if (request.message() == null || request.message().isBlank()) {
             return Flux.just("消息内容不能为空");
@@ -77,6 +80,7 @@ public class AiChatController {
 
     /** 户型图分析 */
     @PostMapping("/analyze-floor-plan")
+    @SaCheckPermission("ai:multimodal:invoke")
     public Result<java.util.Map<String, String>> analyzeFloorPlan(@RequestBody java.util.Map<String, String> req) {
         if (multiModalService == null) return Result.fail("多模态 AI 服务未启用");
         String imageUrl = req.get("imageUrl");
@@ -87,6 +91,7 @@ public class AiChatController {
 
     /** 证件 OCR */
     @PostMapping("/ocr")
+    @SaCheckPermission("ai:multimodal:invoke")
     public Result<java.util.Map<String, String>> ocr(@RequestBody java.util.Map<String, String> req) {
         if (multiModalService == null) return Result.fail("多模态 AI 服务未启用");
         String imageUrl = req.get("imageUrl");
@@ -97,6 +102,7 @@ public class AiChatController {
 
     /** 语音转写 */
     @PostMapping("/transcribe")
+    @SaCheckPermission("ai:multimodal:invoke")
     public Result<java.util.Map<String, String>> transcribe(@RequestBody java.util.Map<String, String> req) {
         if (multiModalService == null) return Result.fail("多模态 AI 服务未启用");
         String audioUrl = req.get("audioUrl");

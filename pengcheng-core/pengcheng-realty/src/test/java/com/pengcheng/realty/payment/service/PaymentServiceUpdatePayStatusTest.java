@@ -1,6 +1,7 @@
 package com.pengcheng.realty.payment.service;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.pengcheng.realty.payment.config.PayProperties;
 import com.pengcheng.realty.payment.entity.PayNotifyLog;
 import com.pengcheng.realty.payment.entity.PaymentRequest;
 import com.pengcheng.realty.payment.mapper.PayNotifyLogMapper;
@@ -37,13 +38,16 @@ class PaymentServiceUpdatePayStatusTest {
         paymentApprovalMapper = mock(PaymentApprovalMapper.class);
         payNotifyLogMapper = mock(PayNotifyLogMapper.class);
         publisher = mock(ApplicationEventPublisher.class);
+        // 使用真实的 PayProperties 默认值（toleranceAmount=0.01）以保留旧断言语义
+        PayProperties payProperties = new PayProperties();
         service = new PaymentService(
                 paymentRequestMapper,
                 paymentApprovalMapper,
                 payNotifyLogMapper,
                 mock(com.pengcheng.realty.customer.mapper.CustomerDealMapper.class),
                 mock(com.pengcheng.realty.alliance.mapper.AllianceMapper.class),
-                publisher);
+                publisher,
+                payProperties);
     }
 
     private PaymentRequest approvedRequest(String orderNo, BigDecimal amount) {
@@ -156,5 +160,43 @@ class PaymentServiceUpdatePayStatusTest {
         String n = service.generateOrderNo();
         assertThat(n).hasSize(23).startsWith("PAY");
         assertThat(n.substring(3)).matches("\\d{20}");
+    }
+
+    @Test
+    @DisplayName("BigDecimal 主路径 → 与 Double 重载语义等价")
+    void bigDecimalMainPath_equivalentToDoubleOverload() {
+        PaymentRequest r = approvedRequest("PAY007", new BigDecimal("100.00"));
+        when(paymentRequestMapper.selectOne(any(Wrapper.class))).thenReturn(r);
+
+        boolean ok = service.updatePayStatus("PAY007", "TRADE-BD", "alipay",
+                new BigDecimal("100.00"), "N-BD", "raw");
+
+        assertThat(ok).isTrue();
+        ArgumentCaptor<PaymentRequest> pr = ArgumentCaptor.forClass(PaymentRequest.class);
+        verify(paymentRequestMapper).updateById(pr.capture());
+        assertThat(pr.getValue().getPayStatus()).isEqualTo(PaymentService.PAY_STATUS_PAID);
+    }
+
+    @Test
+    @DisplayName("自定义 toleranceAmount=1.00 时 ±0.5 元差异视为合规")
+    void customTolerance_widensAcceptedRange() {
+        PayProperties relaxed = new PayProperties();
+        relaxed.setToleranceAmount(new BigDecimal("1.00"));
+        PaymentService relaxedService = new PaymentService(
+                paymentRequestMapper,
+                paymentApprovalMapper,
+                payNotifyLogMapper,
+                mock(com.pengcheng.realty.customer.mapper.CustomerDealMapper.class),
+                mock(com.pengcheng.realty.alliance.mapper.AllianceMapper.class),
+                publisher,
+                relaxed);
+
+        PaymentRequest r = approvedRequest("PAY008", new BigDecimal("100.00"));
+        when(paymentRequestMapper.selectOne(any(Wrapper.class))).thenReturn(r);
+
+        boolean ok = relaxedService.updatePayStatus("PAY008", "TX", "wechat",
+                new BigDecimal("99.50"), "N-TOL", "raw");
+
+        assertThat(ok).isTrue(); // 0.5 元差距 < 1 元容差
     }
 }

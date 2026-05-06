@@ -1,39 +1,60 @@
 package com.pengcheng.ai.rag;
 
+import com.pengcheng.ai.config.AiProperties;
+import com.pengcheng.ai.search.BM25SearchEnhancer;
 import com.pengcheng.ai.service.AiFallbackHandler;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
 /**
  * 知识库管理服务
  * <p>
- * 提供文档上传处理和 RAG 检索问答能力。
+ * 提供文档上传处理和 RAG 检索问答能力：
  * <ul>
- *   <li>上传文档：解析 → 切片 → 向量化 → 存入向量数据库</li>
- *   <li>RAG 问答：向量检索相关内容 → 结合大模型生成回答</li>
+ *   <li>上传文档：解析 → 切片 → 向量化 → 存入向量数据库 + BM25 倒排索引</li>
+ *   <li>RAG 问答：先尝试向量语义检索；若 embedding 失败 / 0 命中，回退 BM25</li>
  *   <li>无相关内容时明确告知用户并建议联系相关人员</li>
  * </ul>
  * <p>
  * 降级策略：AI 服务不可用时返回"AI服务暂时不可用"提示。
+ *
+ * @see WP-S6-C-1 RAG BM25 fallback
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class KnowledgeBaseService {
 
     private final DocumentProcessor documentProcessor;
     private final VectorStore vectorStore;
     private final ChatClient chatClient;
     private final AiFallbackHandler fallbackHandler;
+    private final BM25SearchEnhancer bm25;
+    private final AiProperties aiProperties;
+
+    @Autowired
+    public KnowledgeBaseService(DocumentProcessor documentProcessor,
+                                VectorStore vectorStore,
+                                ChatClient chatClient,
+                                AiFallbackHandler fallbackHandler,
+                                BM25SearchEnhancer bm25,
+                                AiProperties aiProperties) {
+        this.documentProcessor = documentProcessor;
+        this.vectorStore = vectorStore;
+        this.chatClient = chatClient;
+        this.fallbackHandler = fallbackHandler;
+        this.bm25 = bm25;
+        this.aiProperties = aiProperties;
+    }
 
     /** 向量检索返回的最大文档数 */
     private static final int TOP_K = 5;
@@ -57,6 +78,7 @@ public class KnowledgeBaseService {
      * @return 处理的切片数量
      */
     public int processDocument(MultipartFile file, Long projectId) {
+        // DocumentProcessor 内部会同时写向量库和 BM25 倒排索引
         return documentProcessor.processDocument(file, projectId);
     }
 
@@ -76,29 +98,58 @@ public class KnowledgeBaseService {
     }
 
     private String doQueryKnowledge(String question, Long projectId) {
-        // 1. 向量检索相关文档
-        List<Document> relevantDocs = searchRelevantDocuments(question, projectId);
+        // 1. 优先向量检索；失败/0 命中则回退 BM25
+        List<String> contexts = retrieveContexts(question, projectId);
 
         // 2. 无相关内容时明确告知
-        if (relevantDocs.isEmpty()) {
+        if (contexts.isEmpty()) {
             log.info("知识库中未找到与问题相关的内容: {}", question);
             return NO_RELEVANT_CONTENT_MESSAGE;
         }
 
         // 3. 构建上下文并调用大模型生成回答
-        String context = relevantDocs.stream()
-                .map(Document::getText)
-                .collect(Collectors.joining("\n\n---\n\n"));
-
+        String context = String.join("\n\n---\n\n", contexts);
         String systemPrompt = String.format(RAG_SYSTEM_PROMPT, context);
 
-        String answer = chatClient.prompt()
+        return chatClient.prompt()
                 .system(systemPrompt)
                 .user(question)
                 .call()
                 .content();
+    }
 
-        return answer;
+    /**
+     * 检索文档上下文：先向量，失败/0命中则 BM25 fallback。
+     */
+    List<String> retrieveContexts(String question, Long projectId) {
+        List<String> vectorTexts = new ArrayList<>();
+        try {
+            List<Document> docs = searchRelevantDocuments(question, projectId);
+            for (Document d : docs) {
+                if (d.getText() != null && !d.getText().isBlank()) {
+                    vectorTexts.add(d.getText());
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("[RAG] 向量检索失败，将尝试 BM25 fallback: {}", ex.getMessage());
+        }
+
+        if (!vectorTexts.isEmpty()) {
+            return vectorTexts;
+        }
+
+        // BM25 fallback
+        if (aiProperties.getRag() != null
+                && aiProperties.getRag().getBm25() != null
+                && aiProperties.getRag().getBm25().isEnabled()) {
+            int topK = Math.max(1, aiProperties.getRag().getBm25().getTopK());
+            List<String> bm25Texts = bm25.search(question, topK, projectId);
+            if (!bm25Texts.isEmpty()) {
+                log.info("[RAG] 命中 BM25 fallback, hits={}", bm25Texts.size());
+                return bm25Texts;
+            }
+        }
+        return List.of();
     }
 
     /**
@@ -114,7 +165,7 @@ public class KnowledgeBaseService {
         List<Document> results = vectorStore.similaritySearch(searchRequest);
 
         // 如果指定了项目ID，过滤出该项目的文档
-        if (projectId != null && !results.isEmpty()) {
+        if (projectId != null && results != null && !results.isEmpty()) {
             results = results.stream()
                     .filter(doc -> {
                         Object docProjectId = doc.getMetadata().get("projectId");
@@ -122,9 +173,9 @@ public class KnowledgeBaseService {
                                 || Long.valueOf(0L).equals(docProjectId)
                                 || projectId.equals(((Number) docProjectId).longValue());
                     })
-                    .toList();
+                    .collect(Collectors.toList());
         }
 
-        return results;
+        return results == null ? List.of() : results;
     }
 }

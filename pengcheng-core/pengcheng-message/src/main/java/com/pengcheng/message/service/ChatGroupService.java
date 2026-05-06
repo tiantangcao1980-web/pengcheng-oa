@@ -76,7 +76,23 @@ public interface ChatGroupService {
      * 发送群消息
      */
     ChatGroupMessage sendMessage(Long groupId, Long senderId, String content, Integer msgType);
-    
+
+    /**
+     * 发送群消息（支持 @ 提及解析）。
+     * <p>
+     * content 中形如 {@code @张三 @李四} 的片段会被解析成 user_id 列表写入
+     * {@code sys_chat_group_message.at_user_ids}（逗号分隔）。
+     */
+    ChatGroupMessage sendMessage(Long groupId, Long senderId, String content, Integer msgType, Long replyToId);
+
+    /**
+     * 群消息序列号生成（INCR group_{groupId}）。
+     * <p>
+     * 借助 sys_chat_sequence 行级 UPDATE 保证单群内严格递增，
+     * 用于客户端 ACK / 增量同步。
+     */
+    long nextGroupSeq(Long groupId);
+
     /**
      * 获取群消息历史
      */

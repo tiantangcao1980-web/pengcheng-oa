@@ -1,5 +1,7 @@
 package com.pengcheng.admin.controller.system;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.stp.StpUtil;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -18,11 +20,15 @@ import java.util.Map;
 
 /**
  * 待办事项管理接口
+ *
+ * <p>权限码：{@code system:todo:list/create/update/complete/cancel/delete/extract}。
+ * 所有端点都强制登录；写操作要求精确权限码。</p>
  */
 @Slf4j
 @RestController
 @RequestMapping("/todo")
 @RequiredArgsConstructor
+@SaCheckLogin
 public class TodoController {
 
     private final TodoService todoService;
@@ -30,30 +36,35 @@ public class TodoController {
     private AiLlmService aiLlmService;
 
     @GetMapping("/list")
+    @SaCheckPermission("system:todo:list")
     public Result<List<Todo>> list(@RequestParam(required = false) Integer status) {
         Long userId = StpUtil.getLoginIdAsLong();
         return Result.ok(todoService.getUserTodos(userId, status));
     }
 
     @GetMapping("/count")
+    @SaCheckPermission("system:todo:list")
     public Result<Map<String, Object>> count() {
         Long userId = StpUtil.getLoginIdAsLong();
         return Result.ok(Map.of("pending", todoService.countPending(userId)));
     }
 
     @PostMapping("/create")
+    @SaCheckPermission("system:todo:create")
     public Result<Todo> create(@RequestBody Todo todo) {
         todo.setUserId(StpUtil.getLoginIdAsLong());
         return Result.ok(todoService.createTodo(todo));
     }
 
     @PutMapping("/update")
+    @SaCheckPermission("system:todo:update")
     public Result<Void> update(@RequestBody Todo todo) {
         todoService.updateTodo(todo);
         return Result.ok();
     }
 
     @PostMapping("/complete/{id}")
+    @SaCheckPermission("system:todo:complete")
     public Result<Void> complete(@PathVariable Long id) {
         Long userId = StpUtil.getLoginIdAsLong();
         todoService.completeTodo(id, userId);
@@ -61,6 +72,7 @@ public class TodoController {
     }
 
     @PostMapping("/cancel/{id}")
+    @SaCheckPermission("system:todo:cancel")
     public Result<Void> cancel(@PathVariable Long id) {
         Long userId = StpUtil.getLoginIdAsLong();
         todoService.cancelTodo(id, userId);
@@ -68,12 +80,14 @@ public class TodoController {
     }
 
     @DeleteMapping("/{id}")
+    @SaCheckPermission("system:todo:delete")
     public Result<Void> delete(@PathVariable Long id) {
         todoService.deleteTodo(id);
         return Result.ok();
     }
 
     @PostMapping("/extract")
+    @SaCheckPermission("system:todo:extract")
     public Result<List<Todo>> extractFromMessage(@RequestBody Map<String, Object> body) {
         Long userId = StpUtil.getLoginIdAsLong();
         String content = (String) body.get("content");

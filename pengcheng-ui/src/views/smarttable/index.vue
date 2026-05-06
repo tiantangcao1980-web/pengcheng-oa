@@ -863,8 +863,9 @@ async function addRecord() {
   } catch { message.error('添加失败') }
 }
 
-function handleCheck(keys: number[]) {
-  checkedRowKeys.value = keys
+function handleCheck(keys: (string | number)[]) {
+  // n-data-table 的 RowKey 联合类型为 string|number；本表 row.id 是数字但 naive-ui 类型签名要 string|number
+  checkedRowKeys.value = keys.map(k => typeof k === 'number' ? k : Number(k))
 }
 
 function deleteRecordConfirm(row: any) {

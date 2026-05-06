@@ -1,7 +1,51 @@
 <template>
 	<view class="page">
+		<!-- 顶部工具栏 -->
+		<view class="topbar">
+			<view class="topbar-tab" :class="{ active: activeTab === 'chat' }" @tap="activeTab = 'chat'">
+				<u-icon name="chat" :color="activeTab === 'chat' ? '#07C160' : '#999'" size="16"></u-icon>
+				<text>对话</text>
+			</view>
+			<view class="topbar-tab" :class="{ active: activeTab === 'history' }" @tap="openHistory">
+				<u-icon name="clock" :color="activeTab === 'history' ? '#07C160' : '#999'" size="16"></u-icon>
+				<text>历史</text>
+			</view>
+			<view class="topbar-tab" @tap="newConversation">
+				<u-icon name="plus-circle" color="#07C160" size="16"></u-icon>
+				<text>新会话</text>
+			</view>
+			<view class="topbar-tab" :class="{ active: streamMode }" @tap="streamMode = !streamMode">
+				<u-icon name="play-circle" :color="streamMode ? '#07C160' : '#999'" size="16"></u-icon>
+				<text>{{ streamMode ? '流式✓' : '流式' }}</text>
+			</view>
+		</view>
+
+		<!-- 历史会话面板 -->
+		<view class="history-panel" v-if="showHistory">
+			<view class="history-title">
+				<text>历史会话</text>
+				<text class="history-close" @tap="showHistory = false">关闭</text>
+			</view>
+			<view class="history-list">
+				<view class="history-item" v-for="(conv, idx) in conversations" :key="idx"
+					@tap="loadConversation(conv)">
+					<text class="history-name">{{ conv.title || ('会话 ' + (idx + 1)) }}</text>
+					<text class="history-time">{{ conv.lastTime || '' }}</text>
+				</view>
+				<view class="history-empty" v-if="!conversations.length">
+					<text>暂无历史会话</text>
+				</view>
+			</view>
+		</view>
+
+		<!-- 客户分析快捷入口 -->
+		<view class="customer-link" v-if="!showHistory">
+			<input class="link-input" v-model="analyzeCustomerId" type="number" placeholder="输入客户ID快速分析" />
+			<button class="link-btn" @tap="analyzeCustomer">客户分析</button>
+		</view>
+
 		<!-- 文案生成 -->
-		<view class="copywriting-panel">
+		<view class="copywriting-panel" v-if="!showHistory">
 			<view class="panel-title">营销文案生成</view>
 			<view class="panel-form">
 				<input class="panel-input" v-model="copyForm.projectId" type="number" placeholder="输入项目ID" />
@@ -94,6 +138,9 @@
 <script>
 	import { aiChat, aiCopywriting } from '../../utils/api.js'
 
+	const HISTORY_STORAGE_KEY = 'ai_conversations_v1'
+	const MAX_HISTORY = 20
+
 	export default {
 		data() {
 			return {
@@ -111,10 +158,122 @@
 					{ label: '短视频', value: 'video' }
 				],
 				copyLoading: false,
-				copyResult: ''
+				copyResult: '',
+				// V4 升级
+				activeTab: 'chat',
+				showHistory: false,
+				streamMode: false,
+				conversations: [],
+				analyzeCustomerId: ''
 			}
 		},
+		onLoad() {
+			this.loadHistory()
+		},
 		methods: {
+			// ====== 历史会话 ======
+			loadHistory() {
+				try {
+					const raw = uni.getStorageSync(HISTORY_STORAGE_KEY)
+					this.conversations = Array.isArray(raw) ? raw : []
+				} catch (e) {
+					this.conversations = []
+				}
+			},
+			persistHistory() {
+				try {
+					const next = this.conversations.slice(0, MAX_HISTORY)
+					uni.setStorageSync(HISTORY_STORAGE_KEY, next)
+				} catch (e) { /* ignore */ }
+			},
+			openHistory() {
+				this.loadHistory()
+				this.showHistory = true
+				this.activeTab = 'history'
+			},
+			loadConversation(conv) {
+				if (!conv) return
+				this.conversationId = conv.conversationId || ''
+				this.messages = Array.isArray(conv.messages) ? [...conv.messages] : []
+				this.showHistory = false
+				this.activeTab = 'chat'
+				this.scrollToBottom()
+			},
+			newConversation() {
+				if (this.messages.length > 0) this.snapshotConversation()
+				this.messages = []
+				this.conversationId = ''
+				this.lastInput = ''
+				this.errorMsg = ''
+				this.showHistory = false
+				this.activeTab = 'chat'
+			},
+			snapshotConversation() {
+				if (!this.messages.length) return
+				const firstUser = this.messages.find(m => m.role === 'user')
+				const title = firstUser ? firstUser.content.slice(0, 20) : '会话'
+				const snapshot = {
+					conversationId: this.conversationId,
+					title,
+					lastTime: new Date().toLocaleString('zh-CN'),
+					messages: this.messages.slice(-30)
+				}
+				const filtered = this.conversations.filter(c => c.conversationId !== this.conversationId || !this.conversationId)
+				this.conversations = [snapshot, ...filtered].slice(0, MAX_HISTORY)
+				this.persistHistory()
+			},
+			// ====== 客户分析联动 ======
+			analyzeCustomer() {
+				const id = String(this.analyzeCustomerId || '').trim()
+				if (!id) return uni.showToast({ title: '请输入客户ID', icon: 'none' })
+				const text = `请帮我分析客户(ID:${id})的跟进情况、转化概率、下一步建议。`
+				this.inputText = text
+				this.sendMessage()
+			},
+			// ====== 流式响应（SSE polyfill via long-poll） ======
+			async sendMessageStream(text) {
+				// uni-app 多端不统一支持 EventSource / fetch.body.getReader，
+				// 这里实现"分块轮询"的兼容降级：发同步请求拿全量回复后按字符流式追加。
+				// 后端真实 SSE 端点（/api/admin/ai/chat/stream）由 batch-3 计划提供，
+				// 一旦上线，可在此 if(uni.connectSocket) 替换。
+				this.aiLoading = true
+				this.errorMsg = ''
+				const idx = this.messages.length
+				this.messages.push({ role: 'ai', content: '' })
+				try {
+					const res = await aiChat({
+						message: text,
+						conversationId: this.conversationId,
+						stream: true
+					})
+					const reply = res.data?.reply || res.data?.content || res.data || '暂无回复'
+					if (res.data?.conversationId) this.conversationId = res.data.conversationId
+					await this.typeWriter(idx, String(reply))
+				} catch (err) {
+					this.messages.splice(idx, 1)
+					this.errorMsg = err?.message || 'AI服务暂时不可用，请稍后重试'
+				} finally {
+					this.aiLoading = false
+					this.scrollToBottom()
+				}
+			},
+			typeWriter(idx, fullText) {
+				return new Promise(resolve => {
+					let i = 0
+					const step = Math.max(1, Math.floor(fullText.length / 60))
+					const tick = () => {
+						i = Math.min(fullText.length, i + step)
+						this.$set(this.messages, idx, { role: 'ai', content: fullText.slice(0, i) })
+						this.scrollToBottom()
+						if (i < fullText.length) {
+							setTimeout(tick, 30)
+						} else {
+							resolve()
+						}
+					}
+					tick()
+				})
+			},
 			onCopyTypeChange(e) {
 				const item = this.copyTypes[e.detail.value]
 				if (!item) return
@@ -151,8 +310,14 @@
 				this.lastInput = text
 				this.messages.push({ role: 'user', content: text })
 				this.scrollToBottom()
-				this.aiLoading = true
 
+				if (this.streamMode) {
+					await this.sendMessageStream(text)
+					this.snapshotConversation()
+					return
+				}
+
+				this.aiLoading = true
 				try {
 					const res = await aiChat({
 						message: text,
@@ -161,8 +326,9 @@
 					const reply = res.data?.reply || res.data?.content || res.data || '暂无回复'
 					if (res.data?.conversationId) this.conversationId = res.data.conversationId
 					this.messages.push({ role: 'ai', content: reply })
+					this.snapshotConversation()
 				} catch (err) {
-					this.errorMsg = 'AI服务暂时不可用，请稍后重试'
+					this.errorMsg = err?.message || 'AI服务暂时不可用，请稍后重试'
 				} finally {
 					this.aiLoading = false
 					this.scrollToBottom()
@@ -193,6 +359,53 @@
 
 <style lang="scss" scoped>
 		.page { min-height: 100vh; min-height: 100dvh; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: #F0F0F0; }
+
+	/* 顶部工具栏 */
+	.topbar {
+		display: flex; padding: 16rpx 20rpx; background: #FFF;
+		border-bottom: 1rpx solid #F0F0F0; gap: 12rpx;
+	}
+	.topbar-tab {
+		flex: 1; display: flex; align-items: center; justify-content: center; gap: 6rpx;
+		height: 56rpx; border-radius: 28rpx; background: #F5F5F5;
+		text { font-size: 22rpx; color: #666; }
+		&.active { background: #E6F7E6; text { color: #07C160; font-weight: 500; } }
+	}
+
+	/* 历史会话面板 */
+	.history-panel {
+		margin: 20rpx 20rpx 0; background: #FFF; border-radius: 16rpx; padding: 20rpx;
+	}
+	.history-title {
+		display: flex; justify-content: space-between; align-items: center; margin-bottom: 16rpx;
+		text { font-size: 28rpx; font-weight: 600; color: #1A1A1A; }
+		.history-close { font-size: 24rpx; color: #07C160; font-weight: 400; }
+	}
+	.history-list { max-height: 600rpx; }
+	.history-item {
+		padding: 16rpx 0; border-bottom: 1rpx solid #F8F8F8;
+		&:active { background: #FAFAFA; }
+		&:last-child { border-bottom: none; }
+		.history-name { font-size: 26rpx; color: #333; display: block; }
+		.history-time { font-size: 22rpx; color: #999; display: block; margin-top: 4rpx; }
+	}
+	.history-empty { text-align: center; padding: 40rpx 0; text { font-size: 24rpx; color: #CCC; } }
+
+	/* 客户分析快捷入口 */
+	.customer-link {
+		display: flex; gap: 12rpx; padding: 16rpx 20rpx; background: #FFF;
+		border-bottom: 1rpx solid #F0F0F0;
+	}
+	.link-input {
+		flex: 1; height: 64rpx; border: 1rpx solid #E8E8E8; border-radius: 8rpx;
+		padding: 0 16rpx; font-size: 24rpx; background: #FAFAFA;
+	}
+	.link-btn {
+		height: 64rpx; line-height: 64rpx; padding: 0 24rpx; font-size: 24rpx;
+		background: #1890FF; color: #FFF; border-radius: 8rpx; border: none;
+	}
+	.link-btn::after { border: none; }
+
 	.chat-list { flex: 1; padding: 20rpx; }
 	.copywriting-panel {
 		margin: 20rpx 20rpx 0; background: #FFF; border-radius: 16rpx; padding: 20rpx;

@@ -10,6 +10,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Map;
 
 /**
@@ -64,13 +66,18 @@ public class WechatPayNotifyController {
 
         boolean ok;
         try {
+            // 分→元：用 BigDecimal 安全除法，HALF_EVEN 银行家舍入避免分尾累计偏差
+            BigDecimal yuan = BigDecimal.valueOf(resource.getAmount())
+                    .divide(new BigDecimal(100), 2, RoundingMode.HALF_EVEN);
+            // 微信回调幂等：仅用 transactionId 作为 notifyId（不拼 timestamp）
+            // 否则同一交易在重试通知里 timestamp 不同，会绕过 isProcessed/pay_notify_log 唯一索引去重。
+            String notifyId = resource.getTransactionId();
             ok = paymentService.updatePayStatus(
                     resource.getOutTradeNo(),
                     resource.getTransactionId(),
                     "wechat",
-                    resource.getAmount() / 100.0,
-                    // 微信无独立 notifyId，用交易号+时间戳组合保证幂等
-                    resource.getTransactionId() + ":" + timestamp,
+                    yuan,
+                    notifyId,
                     body);
         } catch (Exception e) {
             log.error("[微信支付回调] 更新异常 orderNo={}", resource.getOutTradeNo(), e);

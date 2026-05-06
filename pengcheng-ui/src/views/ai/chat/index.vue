@@ -100,6 +100,7 @@ import { useMessage } from 'naive-ui'
 import { AddOutline, ChatbubbleOutline, TrashOutline, AttachOutline, MicOutline, SendOutline } from '@vicons/ionicons5'
 import { marked } from 'marked'
 import { realtyApi } from '@/api/realty'
+import { sanitizeHtml } from '@/utils/sanitize'
 
 const message = useMessage()
 
@@ -197,7 +198,9 @@ function scrollToBottom() {
 }
 
 function renderMarkdown(text: string) {
-  return marked(text)
+  // marked 不内置净化；同步模式确保返回 string
+  const html = marked.parse(text ?? '', { async: false }) as string
+  return sanitizeHtml(html)
 }
 </script>
 

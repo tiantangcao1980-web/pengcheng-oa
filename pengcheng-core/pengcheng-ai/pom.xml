@@ -80,5 +80,12 @@
             <artifactId>jqwik</artifactId>
             <scope>test</scope>
         </dependency>
+
+        <!-- Reactor 测试支持（StepVerifier） -->
+        <dependency>
+            <groupId>io.projectreactor</groupId>
+            <artifactId>reactor-test</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

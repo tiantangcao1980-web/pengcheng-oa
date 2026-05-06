@@ -1,5 +1,7 @@
 package com.pengcheng.admin.controller.ai;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.annotation.SaCheckRole;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -78,6 +80,7 @@ public class AiConfigController {
      * 获取模型列表（合并默认与配置中的覆盖项）
      */
     @GetMapping("/models")
+    @SaCheckPermission("ai:config:read")
     public Result<List<Map<String, Object>>> getModels() {
         JsonNode config = getAiConfigJson();
         JsonNode modelsNode = config != null ? config.get("models") : null;
@@ -101,6 +104,7 @@ public class AiConfigController {
      * 更新模型配置（仅持久化启用状态、温度、最大 Token，保留 features 等其它配置）
      */
     @PutMapping("/models")
+    @SaCheckRole("admin")
     public Result<Void> updateModels(@RequestBody List<Map<String, Object>> models) {
         JsonNode config = getAiConfigJson();
         ObjectNode root = config != null && config.isObject() ? (ObjectNode) config.deepCopy() : objectMapper.createObjectNode();
@@ -122,6 +126,7 @@ public class AiConfigController {
      * 获取功能开关列表
      */
     @GetMapping("/features")
+    @SaCheckPermission("ai:config:read")
     public Result<List<Map<String, Object>>> getFeatures() {
         JsonNode config = getAiConfigJson();
         JsonNode featuresNode = config != null ? config.get("features") : null;
@@ -142,6 +147,7 @@ public class AiConfigController {
      * 更新功能开关（保留 models 等其它配置）
      */
     @PutMapping("/features")
+    @SaCheckRole("admin")
     public Result<Void> updateFeatures(@RequestBody List<Map<String, Object>> features) {
         JsonNode config = getAiConfigJson();
         ObjectNode root = config != null && config.isObject() ? (ObjectNode) config.deepCopy() : objectMapper.createObjectNode();
@@ -160,6 +166,7 @@ public class AiConfigController {
      * 使用统计：本月/今日调用、向量文档、记忆数量等
      */
     @GetMapping("/usage-stats")
+    @SaCheckPermission("ai:config:read")
     public Result<Map<String, Object>> usageStats() {
         LocalDate today = LocalDate.now();
         LocalDateTime startOfMonth = today.withDayOfMonth(1).atStartOfDay();
@@ -191,6 +198,7 @@ public class AiConfigController {
      * 测试模型连通性（占位实现，返回成功）
      */
     @PostMapping("/test-connection")
+    @SaCheckRole("admin")
     public Result<Map<String, String>> testConnection(@RequestBody Map<String, String> body) {
         String modelName = body != null ? body.get("modelName") : null;
         Map<String, String> data = new LinkedHashMap<>();

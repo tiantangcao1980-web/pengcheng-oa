@@ -5,7 +5,13 @@
         <n-space>
           <n-select v-model:value="scope" :options="scopeOptions" style="width: 140px" @update:value="loadList" />
           <n-select v-model:value="statusFilter" :options="statusOptions" clearable placeholder="状态" style="width: 120px" @update:value="loadList" />
-          <n-button type="primary" @click="showCreate = true">新建项目</n-button>
+          <n-button
+            type="primary"
+            v-permission="'project:create'"
+            @click="showCreate = true"
+          >
+            新建项目
+          </n-button>
         </n-space>
         <n-data-table :columns="columns" :data="list" :loading="loading" :pagination="pagination" />
       </n-space>

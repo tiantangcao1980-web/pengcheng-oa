@@ -3,7 +3,8 @@ server:
   ssl:
     enabled: true
     key-store: classpath:ssl/keystore.p12
-    key-store-password: ${SSL_KEYSTORE_PASSWORD:changeit}
+    # 生产环境必须由 SSL_KEYSTORE_PASSWORD 环境变量注入，不再回退到任何默认值。
+    key-store-password: ${SSL_KEYSTORE_PASSWORD}
     key-store-type: PKCS12
     key-alias: pengcheng-admin
 
@@ -27,19 +28,61 @@ spring:
           max-wait: -1
           max-idle: 8
           min-idle: 0
+  # ======================== Flyway 配置 ========================
+  # 必须放在 spring 段下；之前以 `spring.flyway:`（带点 key）形式平铺会被 Spring
+  # Boot 当成名字字面值，绑定不到 FlywayProperties。详见 doc/audit/runtime-fix-1。
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 9
+    validate-on-migrate: true
+    out-of-order: true
+
+# ======================== Knife4j / OpenAPI（生产关闭） ========================
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+knife4j:
+  enable: false
+  basic:
+    enable: false
+
+# ======================== CORS 白名单（必须显式配置） ========================
+# 生产环境必须列出明确的域名，未配置时浏览器侧 allowCredentials=true 会拒绝。
+app:
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS}
 
 mybatis-plus:
   mapper-locations: classpath*:mapper/**/*.xml
   type-aliases-package: com.pengcheng.common.entity,com.pengcheng.system.entity,com.pengcheng.file.entity,com.pengcheng.gen.entity,com.pengcheng.message.entity,com.pengcheng.job.entity,com.pengcheng.realty.entity,com.pengcheng.admin.entity
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # 生产关闭 SQL 全量打印，避免日志爆量与敏感字段（手机号/密码 hash）入 ELK。
+    # 如需排查问题再临时改成 Slf4jImpl 并升级日志级别。
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
   global-config:
     db-config:
       id-type: auto
       logic-delete-field: deleted
       logic-delete-value: 1
       logic-not-delete-value: 0
+
+# ======================== MinIO（强制环境变量） ========================
+# 默认密钥必须由环境变量注入，不再保留 minioadmin 这类默认值。
+minio:
+  endpoint: ${MINIO_ENDPOINT}
+  access-key: ${MINIO_ACCESS_KEY}
+  secret-key: ${MINIO_SECRET_KEY}
+
+# ======================== OnlyOffice（强制环境变量） ========================
+onlyoffice:
+  server-url: ${ONLYOFFICE_SERVER_URL}
+  jwt-secret: ${ONLYOFFICE_JWT_SECRET}
 
 # ======================== Sa-Token 配置 ========================
 sa-token:
@@ -72,10 +115,10 @@ sa-token:
 
 # ======================== 应用配置 ========================
 pengcheng:
-  # 演示模式（生产环境专用配置）
-  # true: 开启演示模式，禁止新增、编辑、删除操作，用户操作时提示"演示模式，不允许操作"
-  # false: 关闭演示模式，允许所有操作
-  demo-mode: true
+  # 演示模式（生产环境严禁开启）
+  # true: 开启演示模式，禁止新增、编辑、删除操作；这是 demo profile 的语义，绝不能进生产。
+  # 历史值为 true 是 Day 0 漏网项，已强制 false。如需 demo 站请单独建 application-demo.yml profile。
+  demo-mode: false
   ai:
     enabled: true
     customer-analysis-fallback: true
@@ -130,14 +173,7 @@ spring.ai.vectorstore.pgvector:
   index-type: ivfflat
   distance-type: cosine_distance
 
-# ======================== Flyway 配置 ========================
-spring.flyway:
-    enabled: true
-    locations: classpath:db/migration
-    baseline-on-migrate: true
-    baseline-version: 9
-    validate-on-migrate: true
-    out-of-order: true
+# Flyway 配置已上移至 spring 段下（spring.flyway:），原顶层平铺写法已删除。
 
 # 日志配置
 logging:

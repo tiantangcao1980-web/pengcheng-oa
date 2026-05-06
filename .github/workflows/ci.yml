@@ -48,7 +48,6 @@ jobs:
           cache: 'maven'
 
       - name: Verify with Maven
-        working-directory: pengcheng-admin
         env:
           SPRING_PROFILES_ACTIVE: test
           DB_HOST: 127.0.0.1
@@ -65,15 +64,15 @@ jobs:
         with:
           name: jacoco-reports
           path: |
-            pengcheng-admin/pengcheng-core/pengcheng-realty/target/site/jacoco
-            pengcheng-admin/pengcheng-core/pengcheng-hr/target/site/jacoco
+            pengcheng-core/pengcheng-realty/target/site/jacoco
+            pengcheng-core/pengcheng-hr/target/site/jacoco
           retention-days: 7
 
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
         with:
           name: pengcheng-admin-jar
-          path: pengcheng-admin/pengcheng-starter/target/*.jar
+          path: pengcheng-starter/target/*.jar
           retention-days: 7
 
   frontend-build:
@@ -88,27 +87,27 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
-          cache-dependency-path: pengcheng-admin/pengcheng-ui/package-lock.json
+          cache-dependency-path: pengcheng-ui/package-lock.json
 
       - name: Install Dependencies
-        working-directory: pengcheng-admin/pengcheng-ui
+        working-directory: pengcheng-ui
         run: npm ci
 
       - name: Lint
-        working-directory: pengcheng-admin/pengcheng-ui
+        working-directory: pengcheng-ui
         run: npm run lint --if-present
 
       - name: Type Check
-        working-directory: pengcheng-admin/pengcheng-ui
-        run: npm run type-check --if-present
+        working-directory: pengcheng-ui
+        run: npm run typecheck
 
       - name: Build
-        working-directory: pengcheng-admin/pengcheng-ui
+        working-directory: pengcheng-ui
         run: npm run build
 
       - name: Upload dist artifact
         uses: actions/upload-artifact@v4
         with:
           name: pengcheng-ui-dist
-          path: pengcheng-admin/pengcheng-ui/dist
+          path: pengcheng-ui/dist
           retention-days: 7

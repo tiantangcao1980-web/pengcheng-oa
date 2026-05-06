@@ -35,6 +35,7 @@ public class AgentOrchestratorService {
     private final SysUserService userService;
     private final List<AiAgentTool> tools;
     private final SkillEnableRegistry skillEnableRegistry;
+    private final SseStreamCleanupService sseStreamCleanupService;
 
     public OrchestratedChatResult orchestrate(String conversationId,
                                               String message,
@@ -215,7 +216,8 @@ public class AgentOrchestratorService {
         }
 
         AtomicReference<StringBuilder> full = new AtomicReference<>(new StringBuilder());
-        return aiChatService.streamChat(message, conversationContext, convId, promptMeta)
+        Flux<String> rawStream = aiChatService.streamChat(message, conversationContext, convId, promptMeta);
+        return sseStreamCleanupService.wrap(rawStream, convId)
                 .doOnNext(chunk -> full.get().append(chunk))
                 .doOnComplete(() -> {
                     String content = full.get().toString();

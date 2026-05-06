@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.pengcheng.file.entity.SysFile;
 import com.pengcheng.file.mapper.SysFileMapper;
+import com.pengcheng.file.security.FileSecurityValidator;
 import com.pengcheng.file.service.SysFileService;
 import com.pengcheng.system.helper.SystemConfigHelper;
 import com.pengcheng.oss.FileStorage;
@@ -36,6 +37,7 @@ public class SysFileServiceImpl implements SysFileService {
     private final SysFileMapper fileMapper;
     private final FileStorageFactory storageFactory;
     private final SystemConfigHelper configHelper;
+    private final FileSecurityValidator securityValidator;
 
     @Override
     public Page<SysFile> page(Integer page, Integer pageSize, String originalName, String fileType) {
@@ -100,7 +102,10 @@ public class SysFileServiceImpl implements SysFileService {
         // 验证文件大小
         configHelper.validateFileSize(file.getSize());
 
-        // 验证文件类型
+        // 安全校验：黑名单 + 白名单 + Tika 真实 MIME 比对（防伪后缀名上传）
+        securityValidator.validate(file);
+
+        // 兼容旧逻辑：如果 sys_config 配置了更严格的 allowTypes 也走一遍后缀过滤
         String originalName = file.getOriginalFilename();
         if (originalName != null) {
             configHelper.validateFileType(originalName);

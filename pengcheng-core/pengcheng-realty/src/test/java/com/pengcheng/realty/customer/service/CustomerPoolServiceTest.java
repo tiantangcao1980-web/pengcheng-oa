@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -33,10 +34,21 @@ class CustomerPoolServiceTest {
     @BeforeEach
     void setUp() {
         customerMapper = mock(RealtyCustomerMapper.class);
+        // doClaim 走 update(null, UpdateWrapper) 乐观锁路径；默认 stub 成功（updated=1）
+        when(customerMapper.update(any(), any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class)))
+            .thenReturn(1);
         customerPoolEventLogMapper = mock(CustomerPoolEventLogMapper.class);
         configGroupService = mock(SysConfigGroupService.class);
         objectMapper = new ObjectMapper();
-        service = new CustomerPoolService(customerMapper, customerPoolEventLogMapper, configGroupService, objectMapper);
+        com.pengcheng.realty.common.lock.CustomerPoolLock poolLock = mock(com.pengcheng.realty.common.lock.CustomerPoolLock.class);
+        when(poolLock.lockClaim(any(Long.class), any(java.util.function.Supplier.class)))
+            .thenAnswer(inv -> ((java.util.function.Supplier<?>) inv.getArgument(1)).get());
+        // Runnable 重载：claimFromPublicPool 用 () -> doClaim(...) 走的是 void 重载
+        doAnswer(inv -> {
+            ((Runnable) inv.getArgument(1)).run();
+            return null;
+        }).when(poolLock).lockClaim(any(Long.class), any(Runnable.class));
+        service = new CustomerPoolService(customerMapper, customerPoolEventLogMapper, configGroupService, objectMapper, poolLock);
     }
 
     @Test
@@ -80,11 +92,9 @@ class CustomerPoolServiceTest {
 
         service.claimFromPublicPool(2001L, 88L);
 
-        assertThat(customer.getPoolType()).isEqualTo(CustomerPoolService.POOL_PRIVATE);
-        assertThat(customer.getCreatorId()).isEqualTo(88L);
-        assertThat(customer.getProtectionExpireTime()).isNotNull();
-        assertThat(customer.getLastFollowTime()).isNotNull();
-        verify(customerMapper).updateById(customer);
+        // doClaim 走 SQL 级 UpdateWrapper（乐观锁 pool_type=PUBLIC），不修改 in-memory customer 字段
+        verify(customerMapper).update(org.mockito.ArgumentMatchers.isNull(),
+                any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class));
         ArgumentCaptor<CustomerPoolEventLog> eventCaptor = ArgumentCaptor.forClass(CustomerPoolEventLog.class);
         verify(customerPoolEventLogMapper).insert(eventCaptor.capture());
         assertThat(eventCaptor.getValue().getCustomerId()).isEqualTo(2001L);

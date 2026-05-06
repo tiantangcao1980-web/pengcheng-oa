@@ -11,7 +11,7 @@
           :title="item.title"
           @click="item.handler"
         >
-          <span v-html="item.icon"></span>
+          <span v-html="sanitizeInline(item.icon)"></span>
         </button>
       </div>
       <div class="toolbar-divider"></div>
@@ -46,6 +46,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { sanitizeInline } from '@/utils/sanitize'
 
 const props = withDefaults(defineProps<{
   modelValue?: string

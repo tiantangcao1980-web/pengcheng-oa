@@ -10,6 +10,7 @@ import com.pengcheng.realty.alliance.mapper.AllianceMapper;
 import com.pengcheng.realty.customer.entity.CustomerDeal;
 import com.pengcheng.realty.customer.mapper.CustomerDealMapper;
 import com.pengcheng.realty.common.exception.ApprovalFlowException;
+import com.pengcheng.realty.payment.config.PayProperties;
 import com.pengcheng.realty.payment.dto.*;
 import com.pengcheng.realty.payment.entity.PayNotifyLog;
 import com.pengcheng.realty.payment.entity.PaymentApproval;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -44,6 +46,7 @@ public class PaymentService {
     private final CustomerDealMapper customerDealMapper;
     private final AllianceMapper allianceMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final PayProperties payProperties;
 
     private static final DateTimeFormatter ORDER_NO_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
@@ -219,10 +222,10 @@ public class PaymentService {
             return 1;
         }
         if (requestType == TYPE_EXPENSE) {
-            return amount.compareTo(new java.math.BigDecimal("5000")) <= 0 ? 1 : 2;
+            return amount.compareTo(payProperties.getExpenseApprovalThreshold()) <= 0 ? 1 : 2;
         } else {
             // 垫佣 or 预付佣
-            return amount.compareTo(new java.math.BigDecimal("50000")) <= 0 ? 2 : 3;
+            return amount.compareTo(payProperties.getCommissionApprovalThreshold()) <= 0 ? 2 : 3;
         }
     }
 
@@ -367,12 +370,44 @@ public class PaymentService {
      * @return 是否成功处理；false 会让通道稍后重试
      */
     @Transactional
-    public boolean updatePayStatus(String orderNo, String tradeNo, String channel, Double amount) {
+    public boolean updatePayStatus(String orderNo, String tradeNo, String channel, BigDecimal amount) {
         return updatePayStatus(orderNo, tradeNo, channel, amount, null, null);
     }
 
     /**
-     * 含审计上下文的回调处理重载。
+     * 历史 Double 入参重载（向后兼容）。
+     * <p><b>新代码请使用 BigDecimal 重载</b>，避免浮点精度损失。
+     * 仅留给历史调用点（如老测试用例）调用，会内部转换为 BigDecimal 后委托给主路径。
+     *
+     * @deprecated 使用 {@link #updatePayStatus(String, String, String, BigDecimal)}。
+     */
+    @Deprecated
+    @Transactional
+    public boolean updatePayStatus(String orderNo, String tradeNo, String channel, Double amount) {
+        return updatePayStatus(orderNo, tradeNo, channel,
+                amount == null ? null : BigDecimal.valueOf(amount), null, null);
+    }
+
+    /**
+     * 历史 Double 入参重载（向后兼容，含审计上下文）。
+     *
+     * @deprecated 使用 {@link #updatePayStatus(String, String, String, BigDecimal, String, String)}。
+     */
+    @Deprecated
+    @Transactional
+    public boolean updatePayStatus(String orderNo,
+                                   String tradeNo,
+                                   String channel,
+                                   Double amount,
+                                   String notifyId,
+                                   String rawPayload) {
+        return updatePayStatus(orderNo, tradeNo, channel,
+                amount == null ? null : BigDecimal.valueOf(amount),
+                notifyId, rawPayload);
+    }
+
+    /**
+     * 含审计上下文的回调处理重载（BigDecimal 主路径）。
      *
      * @param notifyId   第三方通知ID（幂等键，可为 null 表示由调用方保证幂等）
      * @param rawPayload 原始回调报文，入审计库
@@ -381,7 +416,7 @@ public class PaymentService {
     public boolean updatePayStatus(String orderNo,
                                    String tradeNo,
                                    String channel,
-                                   Double amount,
+                                   BigDecimal amount,
                                    String notifyId,
                                    String rawPayload) {
         if (orderNo == null || orderNo.isBlank()) {
@@ -390,7 +425,10 @@ public class PaymentService {
         if (channel == null || channel.isBlank()) {
             throw new IllegalArgumentException("支付渠道不能为空");
         }
-        BigDecimal amountBd = amount == null ? BigDecimal.ZERO : BigDecimal.valueOf(amount);
+        // 统一保留 2 位精度，避免后续比较出现 0.10 与 0.100000001 这类伪不一致
+        BigDecimal amountBd = amount == null
+                ? BigDecimal.ZERO
+                : amount.setScale(2, RoundingMode.HALF_UP);
 
         PaymentRequest request = paymentRequestMapper.selectOne(
                 new LambdaQueryWrapper<PaymentRequest>().eq(PaymentRequest::getOrderNo, orderNo));
@@ -419,9 +457,12 @@ public class PaymentService {
             return false;
         }
 
-        // 金额一致性校验（误差 1 分以内视为相等）
+        // 金额一致性校验：容差从 pay.tolerance-amount 配置读取（PayProperties 默认 0.01 元）
+        BigDecimal toleranceAmount = payProperties.getToleranceAmount() != null
+                ? payProperties.getToleranceAmount()
+                : BigDecimal.ZERO;
         if (request.getAmount() != null
-                && request.getAmount().subtract(amountBd).abs().compareTo(new BigDecimal("0.01")) > 0) {
+                && request.getAmount().subtract(amountBd).abs().compareTo(toleranceAmount) > 0) {
             log.error("[支付回调] 金额不一致：orderNo={}, expect={}, actual={}",
                     orderNo, request.getAmount(), amountBd);
             logNotify(notifyId, channel, orderNo, tradeNo, amountBd, rawPayload,

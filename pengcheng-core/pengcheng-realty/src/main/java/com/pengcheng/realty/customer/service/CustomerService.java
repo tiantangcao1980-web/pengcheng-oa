@@ -101,10 +101,12 @@ public class CustomerService {
         String reportNo = generateReportNo();
 
         // 构建客户实体
+        // phoneHash 由明文计算 SHA-256，承接 customer.phone_hash UNIQUE 防并发抢报（V47）
         Customer customer = Customer.builder()
                 .reportNo(reportNo)
                 .customerName(dto.getCustomerName())
                 .phone(dto.getPhone())
+                .phoneHash(com.pengcheng.realty.common.handler.PhoneEncryptTypeHandler.hashPhone(dto.getPhone()))
                 .phoneMasked(PhoneMaskUtil.mask(dto.getPhone()))
                 .visitCount(dto.getVisitCount())
                 .visitTime(dto.getVisitTime())
@@ -116,7 +118,12 @@ public class CustomerService {
                 .protectionExpireTime(now.plusDays(DEFAULT_PROTECTION_DAYS))
                 .lastFollowTime(now)
                 .build();
-        customerMapper.insert(customer);
+        try {
+            customerMapper.insert(customer);
+        } catch (org.springframework.dao.DuplicateKeyException dup) {
+            // phone_hash UNIQUE 抢报：另一线程已先写入
+            throw new CustomerDuplicateException("该手机号已被报备，请勿重复提交");
+        }
 
         // 插入客户-项目关联
         for (Long projectId : dto.getProjectIds()) {

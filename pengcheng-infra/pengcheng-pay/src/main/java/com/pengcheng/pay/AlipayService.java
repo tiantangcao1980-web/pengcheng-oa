@@ -14,6 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -163,33 +165,50 @@ public class AlipayService extends AbstractPayService {
     }
 
     /**
-     * 申请退款
+     * 申请退款（Double 历史入口，向后兼容）。
+     *
+     * @deprecated 使用 {@link #refund(String, String, BigDecimal, String)}。
      */
-    public Map<String, Object> refund(String outTradeNo, String outRefundNo, 
+    @Deprecated
+    public Map<String, Object> refund(String outTradeNo, String outRefundNo,
                                        Double amount, String reason) {
+        return refund(outTradeNo, outRefundNo,
+                amount == null ? null : BigDecimal.valueOf(amount), reason);
+    }
+
+    /**
+     * 申请退款（BigDecimal 主路径）。
+     * <p>金额会被显式标准化为 2 位小数（HALF_UP），避免 0.1+0.2 之类的浮点累计误差。
+     */
+    public Map<String, Object> refund(String outTradeNo, String outRefundNo,
+                                       BigDecimal amount, String reason) {
         Map<String, Object> result = new HashMap<>();
-        
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("退款金额必须大于 0");
+        }
+        BigDecimal normalizedAmount = amount.setScale(2, RoundingMode.HALF_UP);
+
         try {
             JsonNode config = PaymentConfigSupport.getProviderConfig(configHelper, "alipay");
             if (config == null) {
                 throw new RuntimeException("支付宝配置不存在");
             }
-            
+
             String appId = PaymentConfigSupport.getString(config, "appId");
             String privateKey = PaymentConfigSupport.getString(config, "privateKey");
             String publicKey = PaymentConfigSupport.getString(config, "publicKey");
-            String gatewayUrl = config.has("gatewayUrl") ? 
+            String gatewayUrl = config.has("gatewayUrl") ?
                 config.get("gatewayUrl").asText() : "https://openapi.alipay.com/gateway.do";
-            
+
             AlipayClient alipayClient = new DefaultAlipayClient(
                 gatewayUrl, appId, privateKey, "json", "UTF-8", publicKey, "RSA2"
             );
-            
-            com.alipay.api.request.AlipayTradeRefundRequest request = 
+
+            com.alipay.api.request.AlipayTradeRefundRequest request =
                 new com.alipay.api.request.AlipayTradeRefundRequest();
             request.setBizContent("{" +
                 "\"out_trade_no\":\"" + outTradeNo + "\"," +
-                "\"refund_amount\":" + amount + "," +
+                "\"refund_amount\":" + normalizedAmount.toPlainString() + "," +
                 "\"out_request_no\":\"" + outRefundNo + "\"," +
                 "\"refund_reason\":\"" + reason + "\"" +
                 "}");

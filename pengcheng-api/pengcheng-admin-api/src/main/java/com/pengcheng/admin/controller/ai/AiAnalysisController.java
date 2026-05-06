@@ -1,5 +1,6 @@
 package com.pengcheng.admin.controller.ai;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.pengcheng.ai.service.AiAnalysisService;
 import com.pengcheng.common.result.Result;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,7 @@ public class AiAnalysisController {
      * @return 成交概率评分 [0, 1]
      */
     @GetMapping("/probability")
+    @SaCheckPermission("ai:analysis:read")
     public Result<BigDecimal> getProbability(@RequestParam Long customerId) {
         BigDecimal probability = aiAnalysisService.calculateAndPersist(customerId);
         return Result.ok(probability);

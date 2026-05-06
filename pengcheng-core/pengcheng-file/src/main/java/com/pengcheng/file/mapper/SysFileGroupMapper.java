@@ -9,6 +9,9 @@ import java.util.List;
 
 /**
  * 文件分组 Mapper
+ *
+ * <p>数据权限说明：与 {@link SysFileMapper} 同源问题——sys_file_group.create_by 是
+ * VARCHAR 用户名而非 BIGINT user_id，不能挂 @DataScope。建议在服务层做用户名过滤。
  */
 @Mapper
 public interface SysFileGroupMapper extends BaseMapper<SysFileGroup> {

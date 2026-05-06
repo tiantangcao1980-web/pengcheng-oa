@@ -8,8 +8,10 @@ import com.pengcheng.common.result.PageResult;
 import com.pengcheng.realty.commission.dto.*;
 import com.pengcheng.realty.commission.entity.Commission;
 import com.pengcheng.realty.commission.entity.CommissionChangeLog;
+import com.pengcheng.realty.commission.entity.CommissionCreateFailed;
 import com.pengcheng.realty.commission.entity.CommissionDetail;
 import com.pengcheng.realty.commission.mapper.CommissionChangeLogMapper;
+import com.pengcheng.realty.commission.mapper.CommissionCreateFailedMapper;
 import com.pengcheng.realty.commission.mapper.CommissionDetailMapper;
 import com.pengcheng.realty.commission.mapper.CommissionMapper;
 import com.pengcheng.realty.common.exception.ApprovalFlowException;
@@ -47,6 +49,7 @@ public class CommissionService {
     private final CommissionMapper commissionMapper;
     private final CommissionDetailMapper commissionDetailMapper;
     private final CommissionChangeLogMapper commissionChangeLogMapper;
+    private final org.springframework.beans.factory.ObjectProvider<CommissionCreateFailedMapper> commissionCreateFailedMapperProvider;
     private final CustomerDealMapper customerDealMapper;
     private final RealtyCustomerMapper realtyCustomerMapper;
     private final CustomerProjectMapper customerProjectMapper;
@@ -231,6 +234,8 @@ public class CommissionService {
      */
     @Transactional
     public int autoCreatePendingCommissions() {
+        String batchNo = LocalDate.now().toString().replace("-", "")
+                + "-" + java.util.UUID.randomUUID().toString().substring(0, 8);
         List<CustomerDeal> candidateDeals = customerDealMapper.selectList(
                 new LambdaQueryWrapper<CustomerDeal>()
                         .and(w -> w.eq(CustomerDeal::getPaymentStatus, 2)
@@ -243,24 +248,31 @@ public class CommissionService {
             if (deal == null || deal.getId() == null) {
                 continue;
             }
+            // 幂等保护：每条 deal 处理前先 SELECT count(*) 确认无已存在佣金（V51 唯一索引兜底）
             if (commissionExistsForDeal(deal.getId())) {
+                log.debug("[佣金自动结算] dealId={} 已存在佣金，跳过（幂等）", deal.getId());
                 continue;
             }
 
             Customer customer = realtyCustomerMapper.selectById(deal.getCustomerId());
             if (customer == null) {
-                log.warn("[佣金自动结算] 跳过 dealId={}：客户不存在 customerId={}", deal.getId(), deal.getCustomerId());
+                String reason = "客户不存在 customerId=" + deal.getCustomerId();
+                log.warn("[佣金自动结算] 跳过 dealId={}：{}", deal.getId(), reason);
+                recordFailure(deal.getId(), batchNo, reason);
                 continue;
             }
 
             Long projectId = resolveProjectId(customer.getId(), deal.getId());
             if (projectId == null) {
+                recordFailure(deal.getId(), batchNo, "客户无关联项目");
                 continue;
             }
 
             ProjectCommissionRule rule = projectService.getActiveCommissionRule(projectId);
             if (rule == null) {
-                log.warn("[佣金自动结算] 跳过 dealId={}：项目 {} 没有生效中的佣金规则", deal.getId(), projectId);
+                String reason = "项目 " + projectId + " 没有生效中的佣金规则";
+                log.warn("[佣金自动结算] 跳过 dealId={}：{}", deal.getId(), reason);
+                recordFailure(deal.getId(), batchNo, reason);
                 continue;
             }
 
@@ -268,8 +280,9 @@ public class CommissionService {
             CommissionCalculator.CalcResult calcResult =
                     commissionCalculator.calculate(rule, deal.getDealAmount(), dealCount);
             if (calcResult == null || !calcResult.isSuccess() || calcResult.getDetail() == null) {
-                log.warn("[佣金自动结算] 跳过 dealId={}：佣金计算失败，原因={}",
-                        deal.getId(), calcResult != null ? calcResult.getMessage() : "未知");
+                String reason = "佣金计算失败：" + (calcResult != null ? calcResult.getMessage() : "未知");
+                log.warn("[佣金自动结算] 跳过 dealId={}：{}", deal.getId(), reason);
+                recordFailure(deal.getId(), batchNo, reason);
                 continue;
             }
 
@@ -361,6 +374,43 @@ public class CommissionService {
     private boolean commissionExistsForDeal(Long dealId) {
         return commissionMapper.selectCount(
                 new LambdaQueryWrapper<Commission>().eq(Commission::getDealId, dealId)) > 0;
+    }
+
+    /**
+     * 写入失败台账（commission_create_failed）。
+     * <p>同一 dealId 重复失败会 +1 累加 attempt_count（uk_ccf_deal_id 唯一索引保证去重）。
+     * mapper 通过 ObjectProvider 注入，旧测试不必显式 mock。
+     */
+    private void recordFailure(Long dealId, String batchNo, String reason) {
+        CommissionCreateFailedMapper mapper = commissionCreateFailedMapperProvider == null ? null
+                : commissionCreateFailedMapperProvider.getIfAvailable();
+        if (mapper == null) {
+            return; // 测试环境未注入 mapper，仅日志即可
+        }
+        try {
+            CommissionCreateFailed existing = mapper.selectOne(
+                    new LambdaQueryWrapper<CommissionCreateFailed>()
+                            .eq(CommissionCreateFailed::getDealId, dealId)
+                            .last("LIMIT 1"));
+            if (existing == null) {
+                mapper.insert(CommissionCreateFailed.builder()
+                        .dealId(dealId)
+                        .batchNo(batchNo)
+                        .failureReason(reason)
+                        .lastAttemptAt(LocalDateTime.now())
+                        .attemptCount(1)
+                        .resolved(0)
+                        .build());
+            } else {
+                existing.setBatchNo(batchNo);
+                existing.setFailureReason(reason);
+                existing.setLastAttemptAt(LocalDateTime.now());
+                existing.setAttemptCount(existing.getAttemptCount() == null ? 1 : existing.getAttemptCount() + 1);
+                mapper.updateById(existing);
+            }
+        } catch (Exception ex) {
+            log.warn("[佣金自动结算] 失败台账写入异常：dealId={}, reason={}", dealId, ex.getMessage());
+        }
     }
 
     private Long resolveProjectId(Long customerId, Long dealId) {

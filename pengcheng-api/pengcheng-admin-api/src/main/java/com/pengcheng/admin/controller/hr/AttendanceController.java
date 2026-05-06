@@ -6,13 +6,21 @@ import com.pengcheng.hr.attendance.dto.*;
 import com.pengcheng.hr.attendance.entity.AttendanceRecord;
 import com.pengcheng.hr.attendance.entity.CompensateRequest;
 import com.pengcheng.hr.attendance.entity.LeaveRequest;
+import com.pengcheng.hr.attendance.service.AttendanceImportService;
 import com.pengcheng.hr.attendance.service.AttendanceService;
 import com.pengcheng.system.annotation.Log;
 import com.pengcheng.system.annotation.Log.BusinessType;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 /**
@@ -25,6 +33,7 @@ import java.util.List;
 public class AttendanceController {
 
     private final AttendanceService attendanceService;
+    private final AttendanceImportService attendanceImportService;
 
     @PostMapping("/clock-in")
     @Log(title = "考勤打卡", businessType = BusinessType.INSERT)
@@ -79,5 +88,36 @@ public class AttendanceController {
             @RequestParam(required = false) Long userId,
             @RequestParam(required = false) Integer status) {
         return Result.ok(attendanceService.listCompensateRequests(userId, status));
+    }
+
+    // ============================ V49 新增 ============================
+
+    /**
+     * 考勤 Excel 导入（POST /admin/attendance/import）
+     * 列：工号 / 姓名 / 日期(yyyy-MM-dd) / 上班时间(HH:mm) / 下班时间(HH:mm) / 备注
+     */
+    @PostMapping("/import")
+    @SaCheckPermission("hr:attendance:import")
+    @Log(title = "考勤导入", businessType = BusinessType.INSERT)
+    public Result<AttendanceImportResultVO> importAttendance(@RequestParam("file") MultipartFile file) throws IOException {
+        if (file == null || file.isEmpty()) throw new IllegalArgumentException("上传文件不能为空");
+        return Result.ok(attendanceImportService.importAttendance(file.getInputStream()));
+    }
+
+    /**
+     * 月度考勤报表导出（GET /admin/attendance/export?month=2026-05&deptId=1）
+     */
+    @GetMapping("/export")
+    @SaCheckPermission("hr:attendance:export")
+    @Log(title = "考勤导出", businessType = BusinessType.EXPORT)
+    public void exportMonthlyReport(@RequestParam String month,
+                                    @RequestParam(required = false) Long deptId,
+                                    HttpServletResponse response) throws IOException {
+        YearMonth ym = YearMonth.parse(month, DateTimeFormatter.ofPattern("yyyy-MM"));
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setCharacterEncoding("UTF-8");
+        String fileName = URLEncoder.encode("attendance-" + month + ".xlsx", StandardCharsets.UTF_8);
+        response.setHeader("Content-Disposition", "attachment; filename=" + fileName);
+        attendanceImportService.exportMonthlyReport(ym.getYear(), ym.getMonthValue(), deptId, response.getOutputStream());
     }
 }

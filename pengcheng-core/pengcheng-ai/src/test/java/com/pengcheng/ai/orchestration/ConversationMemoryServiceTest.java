@@ -107,8 +107,8 @@ class ConversationMemoryServiceTest {
             memoryService.appendUserMessage(conversationId, "用户消息#" + i);
         }
 
-        String messageKey = "pengcheng:ai:conv:" + conversationId + ":messages";
-        String summaryKey = "pengcheng:ai:conv:" + conversationId + ":summary";
+        String messageKey = "ai:memory:0:anon:" + conversationId + ":messages";
+        String summaryKey = "ai:memory:0:anon:" + conversationId + ":summary";
         assertThat(listStore.get(messageKey)).hasSizeLessThanOrEqualTo(11);
         assertThat(valueStore.get(summaryKey)).isNotBlank();
 

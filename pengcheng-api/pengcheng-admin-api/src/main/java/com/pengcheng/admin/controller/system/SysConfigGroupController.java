@@ -1,5 +1,6 @@
 package com.pengcheng.admin.controller.system;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.pengcheng.common.result.Result;
 import com.pengcheng.system.config.SaTokenConfigLoader;
 import com.pengcheng.system.entity.SysConfigGroup;
@@ -17,6 +18,13 @@ import java.util.Map;
 
 /**
  * 系统配置分组 Controller
+ *
+ * <p>权限码约定：</p>
+ * <ul>
+ *   <li>{@code system:config:list/get/save/refresh} 控配置读写。</li>
+ *   <li>{@code system:config:test-payment/test-email/generate-keys} 控运维型测试操作。</li>
+ *   <li>{@code /public} 端点已在 SaTokenConfig 中放行登录前访问。</li>
+ * </ul>
  */
 @RestController
 @RequestMapping("/sys/config-group")
@@ -33,6 +41,7 @@ public class SysConfigGroupController {
      * 获取所有配置分组
      */
     @GetMapping("/list")
+    @SaCheckPermission("system:config:list")
     public Result<List<SysConfigGroup>> list() {
         return Result.ok(configGroupService.listAll());
     }
@@ -41,6 +50,7 @@ public class SysConfigGroupController {
      * 获取指定分组配置
      */
     @GetMapping("/{groupCode}")
+    @SaCheckPermission("system:config:get")
     public Result<SysConfigGroup> getByCode(@PathVariable String groupCode) {
         return Result.ok(configGroupService.getByGroupCode(groupCode));
     }
@@ -49,6 +59,7 @@ public class SysConfigGroupController {
      * 保存配置
      */
     @PostMapping("/{groupCode}")
+    @SaCheckPermission("system:config:save")
     public Result<Void> save(@PathVariable String groupCode, @RequestBody Map<String, Object> config) {
         try {
             String configValue = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(config);
@@ -69,6 +80,7 @@ public class SysConfigGroupController {
      * 刷新缓存
      */
     @PostMapping("/refresh")
+    @SaCheckPermission("system:config:save")
     public Result<Void> refresh() {
         configGroupService.refreshCache();
         return Result.ok();
@@ -133,6 +145,7 @@ public class SysConfigGroupController {
      * 测试支付
      */
     @PostMapping("/test-payment")
+    @SaCheckPermission("system:config:test-payment")
     public Result<Map<String, String>> testPayment(@RequestBody TestPaymentRequest request) {
         try {
             if (!payServiceFactory.isSupported(request.getType())) {
@@ -154,6 +167,7 @@ public class SysConfigGroupController {
      * 测试发送邮件
      */
     @PostMapping("/test-email")
+    @SaCheckPermission("system:config:test-email")
     public Result<Void> testEmail(@RequestBody TestEmailRequest request) {
         try {
             emailService.sendTestMail(request.getTo());
@@ -172,6 +186,7 @@ public class SysConfigGroupController {
      * 生成RSA密钥对
      */
     @PostMapping("/generate-keys")
+    @SaCheckPermission("system:config:generate-keys")
     public Result<Map<String, String>> generateKeys() {
         try {
             Map<String, String> keyPair = com.pengcheng.common.util.RsaUtils.generateKeyPair();

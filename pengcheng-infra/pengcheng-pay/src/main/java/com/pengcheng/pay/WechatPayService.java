@@ -15,6 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -156,7 +158,9 @@ public class WechatPayService extends AbstractPayService {
 
             com.wechat.pay.java.service.payments.jsapi.model.Amount jsapiAmount =
                 new com.wechat.pay.java.service.payments.jsapi.model.Amount();
-            jsapiAmount.setTotal(amount.multiply(new java.math.BigDecimal(100)).intValue()); // 转换为分
+            // 元→分：先标准化到 2 位精度（HALF_EVEN 银行家舍入），再 movePointRight 转分。
+            // intValueExact 在超出 int 范围时抛 ArithmeticException，避免静默截断（旧 intValue() 的 bug）。
+            jsapiAmount.setTotal(toFen(amount));
             jsapiAmount.setCurrency("CNY");
             request.setAmount(jsapiAmount);
 
@@ -258,18 +262,21 @@ public class WechatPayService extends AbstractPayService {
     }
 
     /**
-     * 申请退款
+     * 申请退款（Integer 入参为分；保持向后兼容）。
      */
-    public Map<String, Object> refund(String outTradeNo, String outRefundNo, 
+    public Map<String, Object> refund(String outTradeNo, String outRefundNo,
                                        Integer amount, String reason) {
         Map<String, Object> result = new HashMap<>();
-        
+        if (amount == null || amount <= 0) {
+            throw new IllegalArgumentException("退款金额（分）必须大于 0");
+        }
+
         try {
             JsonNode config = PaymentConfigSupport.getProviderConfig(configHelper, "wechatPay");
             if (config == null) {
                 throw new RuntimeException("微信支付配置不存在");
             }
-            
+
             Config wechatConfig = buildWechatConfig(config);
             
             com.wechat.pay.java.service.refund.RefundService refundService =
@@ -302,6 +309,24 @@ public class WechatPayService extends AbstractPayService {
         }
         
         return result;
+    }
+
+    /**
+     * BigDecimal 元→int 分。
+     * <p>使用 {@link RoundingMode#HALF_EVEN}（银行家舍入）显式控制 2 位精度，
+     * 再 movePointRight(2) 安全转分；超过 int 范围时 {@code intValueExact} 抛异常。
+     * 替换原 {@code amount.multiply(BigDecimal(100)).intValue()} —— 后者会把 1.005 截断为 100 分。
+     */
+    static int toFen(BigDecimal yuan) {
+        if (yuan == null) {
+            throw new IllegalArgumentException("金额不能为空");
+        }
+        if (yuan.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("金额必须大于 0");
+        }
+        return yuan.setScale(2, RoundingMode.HALF_EVEN)
+                .movePointRight(2)
+                .intValueExact();
     }
 
     /**

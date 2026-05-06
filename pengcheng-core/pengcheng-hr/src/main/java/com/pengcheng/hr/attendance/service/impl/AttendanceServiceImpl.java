@@ -12,6 +12,8 @@ import com.pengcheng.hr.attendance.mapper.CompensateRequestMapper;
 import com.pengcheng.hr.attendance.mapper.LeaveRequestMapper;
 import com.pengcheng.hr.attendance.mapper.SignInRecordMapper;
 import com.pengcheng.hr.attendance.service.AttendanceService;
+import com.pengcheng.hr.shift.entity.HrShift;
+import com.pengcheng.hr.shift.service.HrShiftService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,9 @@ import java.util.List;
 
 /**
  * 考勤/请假/调休/签到服务实现（公司级假勤）
+ * <p>
+ * V49 起，迟到/早退判定改由 {@link HrShiftService} 解析班次得到，
+ * 不再依赖类常量 {@code WORK_START_TIME / WORK_END_TIME} 的硬编码（仅作兜底常量保留以兼容旧测试）。
  */
 @Service
 @RequiredArgsConstructor
@@ -34,12 +39,17 @@ public class AttendanceServiceImpl implements AttendanceService {
     private final SignInRecordMapper signInRecordMapper;
     private final CompensateRequestMapper compensateRequestMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final HrShiftService shiftService;
 
     public static final int CLOCK_IN_NORMAL = 1;
     public static final int CLOCK_IN_LATE = 2;
     public static final int CLOCK_OUT_NORMAL = 1;
     public static final int CLOCK_OUT_EARLY = 2;
+    /** @deprecated V49 后改用 {@link HrShiftService}，仅保留供旧测试兜底引用 */
+    @Deprecated
     public static final LocalTime WORK_START_TIME = LocalTime.of(9, 0);
+    /** @deprecated V49 后改用 {@link HrShiftService} */
+    @Deprecated
     public static final LocalTime WORK_END_TIME = LocalTime.of(18, 0);
 
     @Override
@@ -49,7 +59,9 @@ public class AttendanceServiceImpl implements AttendanceService {
         if (dto.getClockTime() == null) throw new IllegalArgumentException("打卡时间不能为空");
         LocalDate today = dto.getClockTime().toLocalDate();
         AttendanceRecord record = getOrCreateRecord(dto.getUserId(), today);
-        int status = dto.getClockTime().toLocalTime().isAfter(WORK_START_TIME) ? CLOCK_IN_LATE : CLOCK_IN_NORMAL;
+        HrShift shift = shiftService.resolveShift(dto.getUserId(), today);
+        int status = shiftService.isLate(shift, dto.getClockTime().toLocalTime())
+                ? CLOCK_IN_LATE : CLOCK_IN_NORMAL;
         record.setClockInTime(dto.getClockTime());
         record.setClockInLocation(dto.getLocation());
         record.setClockInStatus(status);
@@ -67,7 +79,9 @@ public class AttendanceServiceImpl implements AttendanceService {
         if (dto.getClockTime() == null) throw new IllegalArgumentException("打卡时间不能为空");
         LocalDate today = dto.getClockTime().toLocalDate();
         AttendanceRecord record = getOrCreateRecord(dto.getUserId(), today);
-        int status = dto.getClockTime().toLocalTime().isBefore(WORK_END_TIME) ? CLOCK_OUT_EARLY : CLOCK_OUT_NORMAL;
+        HrShift shift = shiftService.resolveShift(dto.getUserId(), today);
+        int status = shiftService.isEarlyLeave(shift, dto.getClockTime().toLocalTime())
+                ? CLOCK_OUT_EARLY : CLOCK_OUT_NORMAL;
         record.setClockOutTime(dto.getClockTime());
         record.setClockOutLocation(dto.getLocation());
         record.setClockOutStatus(status);
@@ -195,6 +209,7 @@ public class AttendanceServiceImpl implements AttendanceService {
 
     @Override
     public int determineClockInStatus(LocalTime clockInTime) {
+        // 旧接口语义保持：使用兜底 9-18 标准班 + 0 容忍判迟到。
         return clockInTime.isAfter(WORK_START_TIME) ? CLOCK_IN_LATE : CLOCK_IN_NORMAL;
     }
 

@@ -295,17 +295,16 @@ public class SystemConfigHelper implements com.pengcheng.crypto.CryptoConfigProv
      * 获取允许的文件类型
      */
     public String getStorageAllowTypes() {
-        // 支持常见的图片、文档、视频、音频、压缩包、代码等文件类型
+        // 支持常见的图片、文档、视频、音频、压缩包、纯文本等文件类型
+        // 注意：可执行 / 脚本类后缀（sh/bat/ps1/exe/jar/php/jsp/...）已从默认白名单移除，
+        //       并在 FileSecurityValidator 中作为硬黑名单一律拒绝。
         return getString(GROUP_STORAGE, "allowTypes",
-            "jpg,jpeg,png,gif,webp,bmp,ico,svg," +  // 图片
-            "pdf,doc,docx,xls,xlsx,ppt,pptx,txt,md,rtf,csv," +  // 文档
-            "mp4,avi,mov,wmv,flv,mkv,webm,m4v," +  // 视频
-            "mp3,wav,ogg,flac,aac,m4a," +  // 音频
-            "zip,rar,7z,tar,gz,bz2," +  // 压缩包
-            "json,xml,yaml,yml,ini,conf,cfg,properties," +  // 配置文件
-            "js,ts,vue,jsx,tsx,css,scss,less,html,htm," +  // 前端
-            "java,py,go,rs,c,cpp,h,hpp,cs,php,rb,swift,kt," +  // 后端
-            "sql,sh,bat,ps1,log");  // 其他
+            "jpg,jpeg,png,gif,webp,bmp,ico,svg,tif,tiff,heic," +    // 图片
+            "pdf,doc,docx,xls,xlsx,ppt,pptx,odt,ods,odp,rtf," +     // 文档
+            "txt,md,csv,tsv,log,json,xml,yaml,yml," +               // 纯文本 / 结构化文本
+            "mp4,avi,mov,wmv,flv,mkv,webm,m4v,3gp," +               // 视频
+            "mp3,wav,ogg,flac,aac,m4a," +                            // 音频
+            "zip,tar,gz,bz2,7z,rar");                                // 压缩包
     }
 
     /**

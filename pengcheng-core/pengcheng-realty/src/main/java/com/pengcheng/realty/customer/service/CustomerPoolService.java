@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pengcheng.realty.common.lock.CustomerPoolLock;
 import com.pengcheng.realty.customer.dto.PoolRecycleConfigDTO;
 import com.pengcheng.realty.customer.entity.Customer;
 import com.pengcheng.realty.customer.entity.CustomerPoolEventLog;
@@ -34,6 +35,7 @@ public class CustomerPoolService {
     private final CustomerPoolEventLogMapper customerPoolEventLogMapper;
     private final SysConfigGroupService configGroupService;
     private final ObjectMapper objectMapper;
+    private final CustomerPoolLock customerPoolLock;
 
     /** 池类型：公海 */
     public static final int POOL_PUBLIC = 1;
@@ -149,14 +151,21 @@ public class CustomerPoolService {
             }
 
             for (Customer customer : candidates) {
-                // 使用乐观锁：基于 updateTime 确保并发安全
-                UpdateWrapper<Customer> updateWrapper = new UpdateWrapper<>();
-                updateWrapper.eq("id", customer.getId())
-                        .eq("pool_type", POOL_PRIVATE) // 确保仍在私海
-                        .eq("update_time", customer.getUpdateTime()) // 乐观锁
-                        .set("pool_type", POOL_PUBLIC);
-
-                int updated = customerMapper.update(null, updateWrapper);
+                // 使用分布式锁 + 乐观锁（updateTime）双重保护，避免与并发领取冲突
+                int updated = 0;
+                try {
+                    updated = customerPoolLock.lockClaim(customer.getId(), () -> {
+                        UpdateWrapper<Customer> updateWrapper = new UpdateWrapper<>();
+                        updateWrapper.eq("id", customer.getId())
+                                .eq("pool_type", POOL_PRIVATE) // 确保仍在私海
+                                .eq("update_time", customer.getUpdateTime()) // 乐观锁
+                                .set("pool_type", POOL_PUBLIC);
+                        return customerMapper.update(null, updateWrapper);
+                    });
+                } catch (IllegalStateException lockBusy) {
+                    log.debug("跳过被并发领取的客户: customerId={}", customer.getId());
+                    continue;
+                }
                 if (updated > 0) {
                     customerPoolEventLogMapper.insert(CustomerPoolEventLog.builder()
                             .customerId(customer.getId())
@@ -184,6 +193,9 @@ public class CustomerPoolService {
      * 从公海池领取客户
      * <p>
      * 将客户从公海池转入领取人的私海池，并重置保护期。
+     * <p>
+     * 通过 {@link CustomerPoolLock} 加分布式锁（key=customer:pool:claim:{customerId}，
+     * TTL 5s，acquire-fail-fast），保证并发抢领时仅一人胜出。
      *
      * @param customerId 客户ID
      * @param userId     领取人用户ID
@@ -196,7 +208,10 @@ public class CustomerPoolService {
         if (userId == null) {
             throw new IllegalArgumentException("用户ID不能为空");
         }
+        customerPoolLock.lockClaim(customerId, () -> doClaim(customerId, userId));
+    }
 
+    private void doClaim(Long customerId, Long userId) {
         Customer customer = customerMapper.selectById(customerId);
         if (customer == null) {
             throw new IllegalArgumentException("客户不存在");
@@ -206,12 +221,20 @@ public class CustomerPoolService {
         }
 
         LocalDateTime now = LocalDateTime.now();
-        customer.setPoolType(POOL_PRIVATE);
-        customer.setProtectionExpireTime(now.plusDays(DEFAULT_PROTECTION_DAYS));
-        customer.setLastFollowTime(now);
-        customer.setCreatorId(userId);
+        // 使用 pool_type 二次校验做乐观更新，进一步防御 Redis 锁不可用时的并发
+        com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Customer> updateWrapper =
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<>();
+        updateWrapper.eq("id", customerId)
+                .eq("pool_type", POOL_PUBLIC)
+                .set("pool_type", POOL_PRIVATE)
+                .set("protection_expire_time", now.plusDays(DEFAULT_PROTECTION_DAYS))
+                .set("last_follow_time", now)
+                .set("creator_id", userId);
+        int updated = customerMapper.update(null, updateWrapper);
+        if (updated == 0) {
+            throw new IllegalStateException("该客户已被他人领取");
+        }
 
-        customerMapper.updateById(customer);
         customerPoolEventLogMapper.insert(CustomerPoolEventLog.builder()
                 .customerId(customerId)
                 .eventType(CustomerPoolEventLog.EVENT_TYPE_CLAIM)

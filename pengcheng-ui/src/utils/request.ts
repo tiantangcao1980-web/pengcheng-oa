@@ -1,6 +1,7 @@
 import axios from 'axios'
-import type { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios'
+import type { AxiosError, AxiosInstance, AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import { useUserStore } from '@/stores/user'
+import { BizErrorCode, getErrorMessage, isRetryableErrorCode, isRetryableHttpStatus } from '@/api/errorCode'
 
 // API响应结构
 interface ApiResponse<T = any> {
@@ -67,11 +68,11 @@ async function aesDecrypt(encryptedData: string, aesKeyBase64: string): Promise<
   if (parts.length !== 2) {
     throw new Error('加密数据格式错误')
   }
-  
+
   const iv = Uint8Array.from(atob(parts[0]), c => c.charCodeAt(0))
   const data = Uint8Array.from(atob(parts[1]), c => c.charCodeAt(0))
   const keyBytes = Uint8Array.from(atob(aesKeyBase64), c => c.charCodeAt(0))
-  
+
   // 导入AES密钥
   const aesKey = await crypto.subtle.importKey(
     'raw',
@@ -80,25 +81,25 @@ async function aesDecrypt(encryptedData: string, aesKeyBase64: string): Promise<
     false,
     ['decrypt']
   )
-  
+
   // 解密
   const decrypted = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: iv },
     aesKey,
     data
   )
-  
+
   return new TextDecoder().decode(decrypted)
 }
 
 // 解密响应数据
 async function decryptResponseData(data: string): Promise<any> {
   const config = await fetchCryptoConfig()
-  
+
   if (!config.aesKey) {
     return data
   }
-  
+
   try {
     const decryptedStr = await aesDecrypt(data, config.aesKey)
     return JSON.parse(decryptedStr)
@@ -117,6 +118,77 @@ const service: AxiosInstance = axios.create({
   timeout: 30000
 })
 
+// ---------------------------------------------------------------------------
+// 401 单飞 logout（in-flight Promise pattern）
+// ---------------------------------------------------------------------------
+//
+// 旧方案：let isLoggingOut = false  →  await userStore.logout()  →  立刻置 false
+// 缺陷：
+//   1) 多个并发 401 中，第 2/3 拨等到 await 完成后会再次进入临界区 → 重复 logout
+//   2) router.push('/login') 是异步的，logout() return 时跳转尚未完成
+//   3) 把 boolean 复位写在 logout() 之后但路由跳转之前，复位窗口存在
+//
+// 新方案：
+//   - 全局共享一个 Promise<void>，第 1 次 401 触发时创建，所有后续 401 共用
+//   - logout 完成（含 router 跳转）后，在 .finally() 中 reset 为 null
+//   - 期间到达的 401 共享同一个 Promise，外面 await 即可，logout 只跑一次
+// ---------------------------------------------------------------------------
+let logoutPromise: Promise<void> | null = null
+
+function performLogoutOnce(showToast: boolean): Promise<void> {
+  if (logoutPromise) return logoutPromise
+
+  logoutPromise = (async () => {
+    try {
+      if (showToast) {
+        window.$message?.error('当前用户登录已过期，请重新登录')
+      }
+      const userStore = useUserStore()
+      await userStore.logout()
+    } catch (e) {
+      console.error('logout 链路异常', e)
+    }
+  })().finally(() => {
+    // 跳转完成后再清空，下一次 401 才能重新进入
+    logoutPromise = null
+  })
+
+  return logoutPromise
+}
+
+// ---------------------------------------------------------------------------
+// 指数退避重试（仅 5xx / 网络错误，不重试 4xx 与 401）
+// ---------------------------------------------------------------------------
+const RETRY_DELAYS = [1000, 2000, 4000] // 第 1/2/3 次重试间隔
+const MAX_RETRIES = 3
+
+interface RetryableInternalConfig extends InternalAxiosRequestConfig {
+  __retryCount?: number
+  _silent?: boolean
+}
+
+function sleep(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms))
+}
+
+function shouldRetry(error: AxiosError, cfg: RetryableInternalConfig): boolean {
+  const method = (cfg.method || 'get').toLowerCase()
+  // 仅对幂等方法重试，避免 POST/DELETE 重复提交
+  if (!['get', 'head', 'options'].includes(method)) return false
+
+  const count = cfg.__retryCount ?? 0
+  if (count >= MAX_RETRIES) return false
+
+  // 网络错误（无 response）与超时
+  if (!error.response) {
+    return error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK' || error.message?.includes('timeout')
+  }
+
+  const status = error.response.status
+  // 不重试 4xx（含 401/403）
+  return isRetryableHttpStatus(status)
+}
+
 // 请求拦截器
 service.interceptors.request.use(
   (config) => {
@@ -130,9 +202,6 @@ service.interceptors.request.use(
     return Promise.reject(error)
   }
 )
-
-// 防止重复 logout
-let isLoggingOut = false
 
 // 响应拦截器
 service.interceptors.response.use(
@@ -156,28 +225,25 @@ service.interceptors.response.use(
     }
 
     const res = response.data
-    
-    if (res.code !== 200) {
+
+    if (res.code !== BizErrorCode.SUCCESS) {
       // logout 接口返回 401 时不显示错误消息（避免干扰）
       const isLogoutRequest = response.config.url?.includes('/auth/logout')
-      
-      // 401 未授权，弹出明确提示并跳转登录（防止重复调用）
-      if (res.code === 401 && !isLoggingOut && !isLogoutRequest) {
-        isLoggingOut = true
-        window.$message?.error('当前用户登录已过期，请重新登录')
-        const userStore = useUserStore()
-        await userStore.logout()
-        isLoggingOut = false
+
+      // 401 未授权 — 全局单飞 logout
+      if (res.code === BizErrorCode.UNAUTHORIZED && !isLogoutRequest) {
+        // 等待全局 logout 完成（同一时刻只会跑一次）
+        await performLogoutOnce(true)
         return Promise.reject(new Error('登录已过期'))
       }
 
-      if (!isLogoutRequest && !response.config._silent) {
-        window.$message?.error(res.message || '请求失败')
+      if (!isLogoutRequest && !(response.config as RetryableInternalConfig)._silent) {
+        window.$message?.error(res.message || getErrorMessage(res.code))
       }
-      
-      return Promise.reject(new Error(res.message || '请求失败'))
+
+      return Promise.reject(new Error(res.message || getErrorMessage(res.code, '请求失败')))
     }
-    
+
     // 检查响应数据是否是AES加密的，自动解密
     if (isAesEncryptedData(res.data)) {
       try {
@@ -187,13 +253,39 @@ service.interceptors.response.use(
         return res.data
       }
     }
-    
+
     return res.data
   },
-  (error) => {
-    if (!error.config?._silent) {
-      const message = error.response?.data?.message || error.message || '网络错误'
-      window.$message?.error(message)
+  async (error: AxiosError<ApiResponse>) => {
+    const cfg = error.config as RetryableInternalConfig | undefined
+
+    // 401 通过 HTTP 状态码下来（部分老接口不返回 200 包 401）
+    if (error.response?.status === BizErrorCode.UNAUTHORIZED && cfg && !cfg.url?.includes('/auth/logout')) {
+      await performLogoutOnce(true)
+      return Promise.reject(new Error('登录已过期'))
+    }
+
+    // 5xx / 网络错误指数退避重试（仅幂等请求）
+    if (cfg && shouldRetry(error, cfg)) {
+      cfg.__retryCount = (cfg.__retryCount ?? 0) + 1
+      const delay = RETRY_DELAYS[cfg.__retryCount - 1] ?? RETRY_DELAYS[RETRY_DELAYS.length - 1]
+      await sleep(delay)
+      return service(cfg)
+    }
+
+    // 其他业务错误（含 5xx 重试用尽）— 走 toast
+    if (!cfg?._silent) {
+      const bizCode = (error.response?.data as ApiResponse)?.code
+      const bizMessage = (error.response?.data as ApiResponse)?.message
+      const status = error.response?.status
+      const fallback = bizMessage
+        || getErrorMessage(bizCode ?? status, error.message)
+        || '网络错误'
+      // 5xx 用退避用尽时给用户提示是否重试
+      const finalMessage = isRetryableHttpStatus(status) || isRetryableErrorCode(bizCode)
+        ? `${fallback}（已重试 ${cfg?.__retryCount ?? 0} 次）`
+        : fallback
+      window.$message?.error(finalMessage)
     }
     return Promise.reject(error)
   }
@@ -228,6 +320,11 @@ export async function downloadBlob(path: string, filename: string): Promise<void
   link.download = filename || 'download'
   link.click()
   URL.revokeObjectURL(url)
+}
+
+/** 测试用：重置 logout 单飞状态（仅在单测中使用） */
+export function __resetLogoutPromiseForTest() {
+  logoutPromise = null
 }
 
 export default service

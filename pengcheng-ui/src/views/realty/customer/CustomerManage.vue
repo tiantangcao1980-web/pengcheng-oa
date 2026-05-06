@@ -67,7 +67,11 @@
       </div>
 
       <div class="table-toolbar">
-        <n-button type="primary" @click="openCreateModal">
+        <n-button
+          type="primary"
+          v-permission="'realty:customer:add'"
+          @click="openCreateModal"
+        >
           <template #icon><n-icon><AddOutline /></n-icon></template>
           报备录入
         </n-button>

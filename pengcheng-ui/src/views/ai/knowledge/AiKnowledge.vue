@@ -3,14 +3,37 @@
     <n-space vertical :size="16">
       <n-card title="文档上传">
         <n-space>
-          <input ref="fileInputRef" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.md,.csv" @change="onFileChange" />
-          <n-input-number v-model:value="projectId" :min="1" clearable placeholder="项目ID(可选)" style="width: 160px" />
-          <n-button type="primary" :loading="uploading" @click="uploadFile">上传文档</n-button>
+          <input
+            ref="fileInputRef"
+            type="file"
+            accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.md,.csv"
+            @change="onFileChange"
+          />
+          <n-input-number
+            v-model:value="projectId"
+            :min="1"
+            clearable
+            placeholder="项目ID(可选)"
+            style="width: 160px"
+          />
+          <n-button
+            type="primary"
+            :loading="uploading"
+            v-permission="'ai:knowledge:upload'"
+            @click="uploadFile"
+          >
+            上传文档
+          </n-button>
         </n-space>
       </n-card>
 
       <n-card title="已上传文档列表">
-        <n-data-table :columns="columns" :data="docs" :loading="loading" :pagination="false" />
+        <n-data-table
+          :columns="columns"
+          :data="docs"
+          :loading="loading"
+          :pagination="false"
+        />
       </n-card>
     </n-space>
   </div>
@@ -18,8 +41,14 @@
 
 <script setup lang="ts">
 import { h, onMounted, ref } from 'vue'
-import { NButton, NSpace, NTag, useMessage, type DataTableColumns } from 'naive-ui'
-import { realtyApi, type AiKnowledgeDocRecord } from '@/api/realty'
+import {
+  NButton,
+  NSpace,
+  NTag,
+  useMessage,
+  type DataTableColumns
+} from 'naive-ui'
+import { aiKnowledgeApi, type AiKnowledgeDocRecord } from '@/api/aiKnowledge'
 
 const message = useMessage()
 
@@ -38,7 +67,27 @@ const columns: DataTableColumns<AiKnowledgeDocRecord> = [
     title: '处理状态',
     key: 'status',
     width: 120,
-    render: row => h(NTag, { type: row.status === 'DONE' ? 'success' : 'warning', size: 'small' }, { default: () => (row.status === 'DONE' ? '已处理' : '处理中') })
+    render: row =>
+      h(
+        NTag,
+        {
+          type:
+            row.status === 'DONE'
+              ? 'success'
+              : row.status === 'FAILED'
+                ? 'error'
+                : 'warning',
+          size: 'small'
+        },
+        {
+          default: () =>
+            row.status === 'DONE'
+              ? '已处理'
+              : row.status === 'FAILED'
+                ? '失败'
+                : '处理中'
+        }
+      )
   },
   {
     title: '上传时间',
@@ -90,7 +139,7 @@ function onFileChange(event: Event) {
 async function loadDocs() {
   loading.value = true
   try {
-    docs.value = await realtyApi.aiKnowledgeDocs()
+    docs.value = await aiKnowledgeApi.listDocs()
   } finally {
     loading.value = false
   }
@@ -104,7 +153,10 @@ async function uploadFile() {
 
   uploading.value = true
   try {
-    await realtyApi.aiKnowledgeUpload(selectedFile.value, projectId.value || undefined)
+    await aiKnowledgeApi.uploadDocument(
+      selectedFile.value,
+      projectId.value || undefined
+    )
     message.success('上传成功')
     selectedFile.value = null
     if (fileInputRef.value) {
@@ -118,7 +170,7 @@ async function uploadFile() {
 
 async function deleteDoc(row: AiKnowledgeDocRecord) {
   if (!row.id) return
-  await realtyApi.aiKnowledgeDeleteDoc(row.id)
+  await aiKnowledgeApi.deleteDoc(row.id)
   message.success('删除成功')
   await loadDocs()
 }

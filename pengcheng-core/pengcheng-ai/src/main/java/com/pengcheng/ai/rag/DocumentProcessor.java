@@ -1,12 +1,13 @@
 package com.pengcheng.ai.rag;
 
-import lombok.RequiredArgsConstructor;
+import com.pengcheng.ai.search.BM25SearchEnhancer;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.tika.Tika;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.metadata.TikaCoreProperties;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -24,11 +25,17 @@ import java.util.Set;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class DocumentProcessor {
 
     private final VectorStore vectorStore;
+    private final BM25SearchEnhancer bm25SearchEnhancer;
     private final Tika tika = new Tika();
+
+    @Autowired
+    public DocumentProcessor(VectorStore vectorStore, BM25SearchEnhancer bm25SearchEnhancer) {
+        this.vectorStore = vectorStore;
+        this.bm25SearchEnhancer = bm25SearchEnhancer;
+    }
 
     private static final int DEFAULT_CHUNK_SIZE = 500;
     private static final int DEFAULT_CHUNK_OVERLAP = 100;
@@ -84,6 +91,16 @@ public class DocumentProcessor {
 
         vectorStore.add(documents);
         log.info("文档 {} 向量化完成，已存入 {} 个向量", fileName, documents.size());
+
+        // 同步索引到 BM25（用于向量检索失败时的 fallback）
+        try {
+            String docPrefix = (fileName != null ? fileName : "unknown");
+            for (int i = 0; i < chunks.size(); i++) {
+                bm25SearchEnhancer.index(docPrefix + "#" + i, chunks.get(i), projectId);
+            }
+        } catch (Exception ex) {
+            log.warn("[BM25] 索引同步失败，向量检索仍可用: {}", ex.getMessage());
+        }
         return documents.size();
     }
 

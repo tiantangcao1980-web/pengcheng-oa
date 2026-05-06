@@ -7,6 +7,7 @@ import router from './router'
 import './styles/index.scss'
 import { fetchCryptoConfig } from './utils/request'
 import { useSiteStore } from './stores/site'
+import { setupPermissionDirective } from './directives/permission'
 
 const app = createApp(App)
 
@@ -16,6 +17,9 @@ pinia.use(piniaPluginPersistedstate)
 app.use(pinia)
 app.use(router)
 app.use(naive)
+
+// 注册全局指令
+setupPermissionDirective(app)
 
 // 预加载加密配置
 fetchCryptoConfig()

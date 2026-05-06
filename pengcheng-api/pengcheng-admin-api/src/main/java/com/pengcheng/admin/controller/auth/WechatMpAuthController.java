@@ -1,5 +1,6 @@
 package com.pengcheng.admin.controller.auth;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.stp.StpUtil;
 import com.pengcheng.auth.LoginHelper;
 import com.pengcheng.auth.LoginResult;
@@ -100,6 +101,7 @@ public class WechatMpAuthController {
     }
 
     @GetMapping("/check")
+    @SaCheckLogin
     public Result<Map<String, Object>> checkLoginStatus() {
         Map<String, Object> result = new HashMap<>();
         if (StpUtil.isLogin()) {
@@ -112,6 +114,7 @@ public class WechatMpAuthController {
     }
 
     @GetMapping("/user")
+    @SaCheckLogin
     public Result<SysUser> getCurrentUser() {
         Long userId = StpUtil.getLoginIdAsLong();
         SysUser user = userService.getById(userId);

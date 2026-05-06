@@ -42,7 +42,13 @@
       </div>
 
       <div class="table-toolbar">
-        <n-button type="primary" @click="openCreateModal">录入佣金</n-button>
+        <n-button
+          type="primary"
+          v-permission="'realty:commission:add'"
+          @click="openCreateModal"
+        >
+          录入佣金
+        </n-button>
       </div>
 
       <n-data-table

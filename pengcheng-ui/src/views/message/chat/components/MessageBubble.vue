@@ -55,6 +55,7 @@
 import { ref, computed } from 'vue'
 import { NIcon, NDropdown } from 'naive-ui'
 import { DocumentOutline, CheckmarkOutline, CheckmarkDoneOutline } from '@vicons/ionicons5'
+import { sanitizeInline } from '@/utils/sanitize'
 
 interface ChatMessage {
   id: number
@@ -144,11 +145,13 @@ function extractFileName(url: string): string {
 }
 
 function renderContent(content: string): string {
-  return content
+  // 先转义后插入 <br>，再走 DOMPurify 双保险
+  const escaped = String(content ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/\n/g, '<br>')
+  return sanitizeInline(escaped)
 }
 </script>
 

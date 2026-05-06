@@ -24,8 +24,10 @@ knife4j:
     swagger-model-name: 实体类列表
   basic:
     enable: false
-    username: admin
-    password: admin
+    # basic.enable=false 时账号密码不会生效；为避免任何环境意外把 enable 改为 true，
+    # 仍要求生产/测试环境通过 KNIFE4J_USER/KNIFE4J_PASSWORD 环境变量注入，dev 兼容默认值。
+    username: ${KNIFE4J_USER:admin}
+    password: ${KNIFE4J_PASSWORD:admin}
 
 # 服务器配置
 server:

@@ -288,7 +288,7 @@
       <n-layout-content class="layout-content">
         <router-view v-slot="{ Component }">
           <transition name="fade" mode="out-in">
-            <component :is="Component" />
+            <component :is="Component" :key="route.fullPath" />
           </transition>
         </router-view>
       </n-layout-content>
@@ -302,6 +302,9 @@
 
     <!-- 消息通知弹窗 -->
     <MessageNotification />
+
+    <!-- AI Copilot 全局悬浮入口（V4.0 闭环④） -->
+    <CopilotFab />
   </n-layout>
 </template>
 
@@ -359,6 +362,7 @@ import ProfileModal from '@/components/ProfileModal.vue'
 import PasswordModal from '@/components/PasswordModal.vue'
 import MessageNotification from '@/components/MessageNotification.vue'
 import TabBar from '@/components/TabBar.vue'
+import CopilotFab from '@/components/CopilotFab.vue'
 import { noticeApi, chatApi, type SysNotice, type ChatMessage } from '@/api/message'
 import { iconMap as externalIconMap } from '@/utils/icons'
 

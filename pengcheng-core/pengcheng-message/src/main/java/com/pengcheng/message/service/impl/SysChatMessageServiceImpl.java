@@ -9,9 +9,11 @@ import com.pengcheng.message.entity.SysChatMessage;
 import com.pengcheng.system.entity.SysUser;
 import com.pengcheng.message.mapper.SysChatMessageMapper;
 import com.pengcheng.system.mapper.SysUserMapper;
+import com.pengcheng.message.service.OfflineMessageService;
 import com.pengcheng.message.service.SysChatMessageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,12 +36,16 @@ public class SysChatMessageServiceImpl implements SysChatMessageService {
     private final SysUserMapper userMapper;
     private final JdbcTemplate jdbcTemplate;
 
+    /** 可选注入：离线补偿（接通 sys_chat_offline_message） */
+    @Autowired(required = false)
+    private OfflineMessageService offlineMessageService;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SysChatMessage send(SysChatMessage message) {
         Long senderId = StpUtil.getLoginIdAsLong();
         SysUser sender = userMapper.selectById(senderId);
-        
+
         message.setSenderId(senderId);
         message.setSenderName(sender != null ? sender.getNickname() : "未知用户");
         message.setSenderAvatar(sender != null ? sender.getAvatar() : null);
@@ -49,8 +55,19 @@ public class SysChatMessageServiceImpl implements SysChatMessageService {
         message.setReadFlag(0);
         message.setSeq(nextSeq());
         message.setSendTime(LocalDateTime.now());
-        
+
         chatMessageMapper.insert(message);
+
+        // 入队离线补偿（接收方真正离线时由 WebSocket 拉取回放；此处只做"先入队"，
+        // delivered=0 → markDelivered 由客户端 ack 流程更新）
+        if (offlineMessageService != null && message.getReceiverId() != null && message.getReceiverId() > 0) {
+            try {
+                offlineMessageService.enqueue(message.getReceiverId(), message.getId(),
+                        OfflineMessageService.TYPE_CHAT, message.getSeq());
+            } catch (Exception ex) {
+                log.warn("入队离线消息失败 receiver={} msgId={}", message.getReceiverId(), message.getId(), ex);
+            }
+        }
         return message;
     }
 
@@ -187,6 +204,23 @@ public class SysChatMessageServiceImpl implements SysChatMessageService {
                .eq(SysChatMessage::getReceiverId, userId)
                .set(SysChatMessage::getDelivered, 1);
         chatMessageMapper.update(null, wrapper);
+        // 同步标记离线队列为已投递
+        if (offlineMessageService != null) {
+            try {
+                java.util.List<com.pengcheng.message.entity.SysChatOfflineMessage> pending =
+                        offlineMessageService.pullPending(userId, 0L, 1000);
+                java.util.List<Long> matched = pending.stream()
+                        .filter(o -> messageId.equals(o.getMessageId())
+                                && OfflineMessageService.TYPE_CHAT.equals(o.getMessageType()))
+                        .map(com.pengcheng.message.entity.SysChatOfflineMessage::getId)
+                        .collect(java.util.stream.Collectors.toList());
+                if (!matched.isEmpty()) {
+                    offlineMessageService.markDelivered(userId, matched);
+                }
+            } catch (Exception ex) {
+                log.warn("ackMessage 标记离线队列失败 msgId={} userId={}", messageId, userId, ex);
+            }
+        }
     }
 
     @Override

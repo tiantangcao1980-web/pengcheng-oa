@@ -71,6 +71,7 @@ import {
   NForm, NFormItem, NInput, NSelect, NDatePicker, NRadioGroup, NRadioButton, useMessage
 } from 'naive-ui'
 import request from '@/utils/request'
+import { sanitizeHtml } from '@/utils/sanitize'
 
 const message = useMessage()
 
@@ -99,7 +100,7 @@ const categoryType = (cat: string): any => {
 }
 
 const renderedResult = computed(() => {
-  return resultContent.value
+  const html = resultContent.value
     .replace(/^### (.+)$/gm, '<h3>$1</h3>')
     .replace(/^## (.+)$/gm, '<h2>$1</h2>')
     .replace(/^# (.+)$/gm, '<h1>$1</h1>')
@@ -107,6 +108,7 @@ const renderedResult = computed(() => {
     .replace(/^- (.+)$/gm, '<li>$1</li>')
     .replace(/\|(.+)\|/g, (match) => '<div class="table-row">' + match + '</div>')
     .replace(/\n/g, '<br>')
+  return sanitizeHtml(html)
 })
 
 const getSelectOptions = (name: string) => {

@@ -8,10 +8,14 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
  * 员工档案扩展实体（关联 sys_user，公司级人事档案）
+ * <p>
+ * V49__hr_shift.sql 在此基础上加了 dept_id / position_id / salary 三列以支撑
+ * EmployeeChange 状态机生效时的字段同步。
  */
 @Data
 @Builder
@@ -43,4 +47,12 @@ public class EmployeeProfile extends BaseEntity {
     private String emergencyPhone;
     /** 备注 */
     private String remark;
+
+    // ============ V49 新增（支撑 EmployeeChange 状态机生效） ============
+    /** 当前部门（异动生效后同步） */
+    private Long deptId;
+    /** 当前岗位 */
+    private Long positionId;
+    /** 当前薪资 */
+    private BigDecimal salary;
 }

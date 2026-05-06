@@ -13,6 +13,8 @@ import com.pengcheng.hr.attendance.mapper.AttendanceRecordMapper;
 import com.pengcheng.hr.attendance.mapper.CompensateRequestMapper;
 import com.pengcheng.hr.attendance.mapper.LeaveRequestMapper;
 import com.pengcheng.hr.attendance.mapper.SignInRecordMapper;
+import com.pengcheng.hr.shift.entity.HrShift;
+import com.pengcheng.hr.shift.service.HrShiftService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,7 @@ class AttendanceServiceImplTest {
     private SignInRecordMapper signInRecordMapper;
     private CompensateRequestMapper compensateRequestMapper;
     private ApplicationEventPublisher eventPublisher;
+    private HrShiftService shiftService;
     private AttendanceServiceImpl service;
 
     @BeforeEach
@@ -49,13 +52,32 @@ class AttendanceServiceImplTest {
         signInRecordMapper = mock(SignInRecordMapper.class);
         compensateRequestMapper = mock(CompensateRequestMapper.class);
         eventPublisher = mock(ApplicationEventPublisher.class);
+        shiftService = mock(HrShiftService.class);
+        // 默认班次：9-18 标准班，0 容忍 → 行为兼容旧测试期望
+        HrShift std = HrShift.builder()
+                .workStart(LocalTime.of(9, 0))
+                .workEnd(LocalTime.of(18, 0))
+                .lateToleranceMin(0)
+                .earlyToleranceMin(0)
+                .shiftType(HrShift.TYPE_FIXED)
+                .build();
+        when(shiftService.resolveShift(any(), any())).thenReturn(std);
+        when(shiftService.isLate(any(), any())).thenAnswer(inv -> {
+            LocalTime t = inv.getArgument(1);
+            return t != null && t.isAfter(LocalTime.of(9, 0));
+        });
+        when(shiftService.isEarlyLeave(any(), any())).thenAnswer(inv -> {
+            LocalTime t = inv.getArgument(1);
+            return t != null && t.isBefore(LocalTime.of(18, 0));
+        });
 
         service = new AttendanceServiceImpl(
                 attendanceRecordMapper,
                 leaveRequestMapper,
                 signInRecordMapper,
                 compensateRequestMapper,
-                eventPublisher
+                eventPublisher,
+                shiftService
         );
     }
 
